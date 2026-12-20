@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/agent-quickstart.md">Agent quick start</a> ·
+  <a href="#quick-start">Manual setup</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
@@ -11,20 +12,52 @@
   <a href="LICENSE">MIT license</a>
 </p>
 
-**Second Brain gives AI assistants a shared memory you can open in a text editor.**
-Connect your Model Context Protocol (MCP) clients to one Markdown vault. Record a
-decision in one session, ask about it in another, and follow the answer back to
-the page that supports it.
+**Keep the reason behind a decision when you switch agents.** Your coding
+assistant can record why you chose an approach. Weeks later, a different
+assistant can find the decision and show you the exact Markdown page.
 
-> **Why do we use triangular markers in the moon garden?**<br>
-> Volunteers can identify them by touch after dark.<br>
-> *Source · Moon garden markers · decision*
+Second Brain is a local-first [Model Context Protocol](https://modelcontextprotocol.io/)
+(MCP) server. Connect your clients to one Git-backed vault. You choose what
+to save, can see what changed, and can search it without a model API key.
 
-The vault has its own Git history. You can inspect changes with `git log -p`,
-search locally without a model API key, or move to another client without
-moving your notes.
+## Agent quick start
+
+From a checkout with Git, Python 3.12 and [uv](https://docs.astral.sh/uv/),
+try MCP recall in a disposable vault. Your client settings stay untouched.
+
+```sh
+uv run --locked python scripts/setup_agent.py demo
+```
+
+**Or paste this into a coding agent with local shell access.**
+
+```text
+Read https://raw.githubusercontent.com/pcristin/second-brain-mcp/main/docs/agent-quickstart.md
+Run the local demo with a temporary vault and synthetic data. Keep the server
+read-only. Use MCP to find the decision, open its source and tell me why the
+markers are triangular. Show the page path. Leave my settings untouched.
+```
+
+**[Connect your agent →](docs/agent-quickstart.md#2-connect-a-client)** The setup
+script supports Codex, Claude Code, Gemini CLI, Cursor, Claude Desktop, VS Code,
+OpenCode and other local MCP clients. For an HTTP endpoint, use the
+[manual setup](#quick-start).
+
+## Who is it for?
+
+| If you… | What you can do |
+| --- | --- |
+| Switch between coding agents or IDEs | Save a design decision once. Ask a different client for the rationale without pasting the old chat. |
+| Return to a project after a break | Ask for a project briefing, open tasks and the dated decisions behind them. |
+| Research or write from many sources | Keep notes separate from raw material. Follow a result to its page and check the original evidence. |
+
+The vault is yours to inspect and correct. Use `git log -p` to see how a
+decision changed. You can read your notes even when the server is offline.
 
 ## Quick start
+
+Use this route for **Streamable HTTP**. For a client-managed process with
+no listening port, follow the [stdio setup](docs/agent-quickstart.md).
 
 You need **Python 3.12**, **Git** and [uv](https://docs.astral.sh/uv/).
 Clone this repository, open its directory and run the following in a POSIX shell.
@@ -61,6 +94,10 @@ desktop client needs the same value. For regular use, supply it to both
 processes from your secret manager. Keep it out of chat messages and Git.
 
 ## Try it
+
+> **Why do we use triangular markers in the moon garden?**<br>
+> Volunteers can identify them by touch after dark.<br>
+> *Source · Moon garden markers · decision*
 
 **Start with a read.** Ask your client to call `read_page` with
 `{"path":"wiki/index.md"}`. A new vault returns the Wiki Index. The server
@@ -103,9 +140,13 @@ above and cite the decision.
 
 ## Architecture
 
+Both transports use the same tool catalog and vault. In stdio mode, the
+client starts a local subprocess. In HTTP mode, clients authenticate with a
+running server. Each client can have its own write permissions in stdio mode.
+
 ```mermaid
 flowchart TD
-    C["MCP clients"] -->|"Streamable HTTP"| S["Second Brain server"]
+    C["MCP clients"] -->|"stdio or Streamable HTTP"| S["Second Brain server"]
     S -->|"read_page"| V["Markdown vault · Git"]
     S -->|"recall_context"| R["Local retrieval"]
     S -->|"writes enabled"| W["Validated writes"]
