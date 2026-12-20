@@ -35,6 +35,42 @@ can send selected queries and eligible content to that provider. Review the
 data boundary before enabling semantic retrieval, triage or external evaluation.
 The release checks use fixtures and temporary vaults.
 
+## Standard backups and safe restores
+
+Use a private archive directory. A standard backup includes wiki pages,
+selected state and some raw evidence. It omits Git history, credentials and
+some ignored files. Keep separate backups of those items. Stop writers before
+restoring and keep the original vault until you have checked the result.
+
+This example keeps up to two standard archives in a dedicated directory
+and restores a copy to a new location.
+
+```sh
+(
+  set -eu
+  umask 077
+  receipt=$(uv run --locked python scripts/backup_second_brain.py create \
+    --root "${SECOND_BRAIN_ROOT:?set the vault path}" --output-dir "$HOME/private-backups" --keep 2)
+  archive=$(printf '%s' "$receipt" | python3 -c 'import json, sys; print(json.load(sys.stdin)["archive"])')
+  uv run --locked python scripts/backup_second_brain.py verify "$archive"
+  uv run --locked python scripts/backup_second_brain.py restore "$archive" \
+    --target-root "$HOME/restored-vault"
+)
+```
+
+Creation requires an existing vault with at least one nonempty Markdown
+file under `wiki/`. A newly initialized vault qualifies. Missing or empty
+sources cannot replace the previous archive or trigger retention. Verification
+and restore also reject empty and service-only archives.
+
+Restore refuses an existing destination by default. Even with `--force`,
+it refuses Git vaults, worktrees, files and symlinks. For an ordinary
+directory, `--force` moves the entire previous directory into a private
+sibling directory. Keep the returned `previous_root` path private. To roll
+back, stop writers, move the restored directory aside, then move
+`previous_root` back to the original destination. Check the contents before
+resuming work. These retained directories are outside archive rotation.
+
 ## Project mappings and data migrations
 
 Keep project mappings in a private JSON file outside the application. For example,

@@ -43,6 +43,15 @@ uv run --locked python scripts/verify_release_candidate.py --revision HEAD
 The production smoke script requires a service you control and can use
 provider-backed retrieval. The local release checks work with synthetic data.
 
+## Continuous integration
+
+[CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and
+manual runs from the Actions tab. It verifies the checked-out commit (the
+proposed merge on a pull request), runs the Node.js adapter tests and checks
+the disposable demo with `uv run --locked python scripts/setup_agent.py demo`.
+A separate job scans the checkout and full Git history with Gitleaks. Both
+jobs have read-only access and require no vault, provider keys or live service.
+
 ## Before opening a pull request
 
 - Describe the behavior you changed and a small example that exercises it.

@@ -59,7 +59,10 @@ def create_backup(
     keep: int | None = None,
 ) -> Path:
     root = root.resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if not root.is_dir():
+        raise ValueError("backup source must be an existing vault directory")
+    if keep is not None and keep < 1:
+        raise ValueError("keep must be positive")
     archive = output_dir / f"second-brain-backup-{_utc_stamp()}.tar.gz"
     from second_brain_mcp.triage_store import TriageStore, DB_REL
     with tempfile.TemporaryDirectory() as snapshot_dir:
@@ -107,6 +110,14 @@ def create_backup(
         replacements = {path for path,_ in attributed}
         entries = [(path,source) for path,source in entries if path not in replacements] + attributed
         manifest = _manifest(root, entries, service_unit=service_unit)
+        # A service file or a surviving index can mask a missing wiki. Check
+        # the actual snapshot before creating or replacing any archive.
+        if not any(
+            item["path"].startswith("wiki/") and item["path"].endswith(".md") and item["size"] > 0
+            for item in manifest["files"]
+        ):
+            raise ValueError("backup source must contain a nonempty Markdown page under wiki/")
+        output_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output_dir, prefix=".backup-") as work:
             pending = Path(work) / archive.name
             with tarfile.open(pending, 'w:gz') as tar:
@@ -212,8 +223,11 @@ def restore_backup(archive: Path, target_root: Path, *, force: bool = False) -> 
         staged.mkdir(mode=0o700)
         restored = check_archive(archive, staged)
         _check_restored_state(staged)
-        publish_restore(staged, target_root, force=force)
-    return {"ok": True, "target_root": str(target_root), "restored_files": restored}
+        previous = publish_restore(staged, target_root, force=force)
+    receipt = {"ok": True, "target_root": str(target_root), "restored_files": restored}
+    if previous is not None:
+        receipt["previous_root"] = str(previous)
+    return receipt
 
 
 def _check_restored_state(target_root: Path) -> None:
@@ -404,7 +418,10 @@ def main(argv: list[str] | None = None) -> int:
     restore_parser = subparsers.add_parser("restore")
     restore_parser.add_argument("archive", type=Path)
     restore_parser.add_argument("--target-root", type=Path, required=True)
-    restore_parser.add_argument("--force", action="store_true")
+    restore_parser.add_argument(
+        "--force", action="store_true",
+        help="Replace a non-Git directory and retain its contents at the reported previous_root.",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "create":

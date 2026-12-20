@@ -36,6 +36,8 @@ def _entries(manifest: dict) -> dict[str, tuple[int, str]]:
                 or not re.fullmatch(r"[0-9a-f]{64}", digest)):
             raise ValueError("invalid backup size or digest")
         entries[name] = size, digest
+    if not any(name != "config/second-brain-mcp.service" for name in entries):
+        raise ValueError("standard backup contains no vault files")
     return entries
 
 
@@ -87,13 +89,16 @@ def check_archive(archive: Path, destination: Path | None = None) -> int:
     return len(verified)
 
 
-def publish_restore(staged: Path, target: Path, *, force: bool) -> None:
+def publish_restore(staged: Path, target: Path, *, force: bool) -> Path | None:
     """Publish only after successful archive, database and source checks."""
     if target.is_symlink() or (target.exists() and not force):
         raise FileExistsError("restore destination already exists")
     if not target.exists():
         staged.rename(target)
-        return
+        return None
+    marker = target / ".git"
+    if not target.is_dir() or marker.is_symlink() or marker.exists():
+        raise FileExistsError("restore requires a new path or a non-Git directory")
     # Keep the previous tree outside the automatically cleaned staging area
     # so even a failed rollback cannot erase it.
     holding = Path(tempfile.mkdtemp(prefix=".previous-vault-", dir=target.parent))
@@ -109,4 +114,6 @@ def publish_restore(staged: Path, target: Path, *, force: bool) -> None:
         if not previous.exists():
             holding.rmdir()
         raise
-    shutil.rmtree(holding)
+    # Standard backups omit history and some raw data. Even after a successful
+    # restore the original tree can be the only copy of those files.
+    return previous
