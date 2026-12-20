@@ -13,14 +13,18 @@ from second_brain_mcp.vault import Vault
 class MigrationValidationErrorTests(VaultTestCase):
     def test_oversized_memory_reports_limit_without_writing(self):
         _, root = self.make_root()
+
+        def wiki_snapshot():
+            return {path: path.read_bytes() for path in (root / "wiki").rglob("*.md")}
+
+        before = wiki_snapshot()
         result = ToolExecutor(Vault(root, write_enabled=True)).execute(
             "save_memory", {"title": "Archive", "content": "x" * 20001}
         )
         self.assertTrue(result.is_error)
         self.assertIn("content is too long", result.content[0]["text"])
         self.assertIn("20000", result.content[0]["text"])
-        self.assertEqual(list((root / "wiki").rglob("*.md")),
-                         [root / "wiki" / "index.md", root / "wiki" / "log.md"])
+        self.assertEqual(wiki_snapshot(), before)
 
     def test_source_validation_reports_reason_without_echoing_source(self):
         cases = [
