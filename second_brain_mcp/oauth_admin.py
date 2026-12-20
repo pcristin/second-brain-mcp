@@ -8,12 +8,15 @@ from pathlib import Path
 import time
 
 from .personal_oauth import PersonalOAuthProvider
+from .oauth_store import GrantEvent, record_grant_event
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", required=True, type=Path)
-    parser.add_argument("command", choices=["pending", "approve", "open-enrollment", "close-enrollment", "revoke-all"])
+    parser.add_argument("command", choices=[
+        "status", "pending", "approve", "open-enrollment", "close-enrollment", "revoke-all",
+    ])
     parser.add_argument("request_id", nargs="?")
     args = parser.parse_args()
     if not args.state.is_file():
@@ -23,7 +26,9 @@ def main():
     except ValueError:
         parser.error("Set SECOND_BRAIN_MCP_PUBLIC_URL to the service HTTPS origin")
     provider = PersonalOAuthProvider(args.state, origin + "/mcp")
-    if args.command == "approve":
+    if args.command == "status":
+        print(json.dumps(provider.store.status(), indent=2))
+    elif args.command == "approve":
         if not args.request_id:
             parser.error("approve requires the request ID displayed in your browser")
         try:
@@ -47,10 +52,11 @@ def main():
     elif args.command == "close-enrollment":
         provider.close_enrollment()
         print("OAuth enrollment closed; existing tokens remain valid")
-    else:
+    elif args.command == "revoke-all":
         with provider.store.transaction() as db:
             db.execute("UPDATE enrollment SET open_until=0 WHERE id=1")
             db.execute("DELETE FROM records WHERE kind IN ('pending', 'code', 'access', 'refresh', 'spent_refresh')")
+            record_grant_event(db, GrantEvent.OWNER_REVOKED_ALL)
         print("All OAuth links and pending grants revoked; static bearer clients are unaffected")
     return 0
 

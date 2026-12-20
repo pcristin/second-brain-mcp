@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 import time
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 
 from mcp.server.auth.provider import (
@@ -12,13 +13,14 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from .oauth_store import OAuthStore
+from .oauth_store import GrantEvent, OAuthStore, record_grant_event
 
 
 ACCESS_TTL = 3600
 REFRESH_TTL = 90 * 86400
 PAIR_TTL = 600
 CODE_TTL = 120
+REVOCATION_REQUEST = ContextVar("oauth_revocation_request", default=False)
 
 
 def digest(value):
@@ -185,6 +187,7 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
             code = self.store.consume(db, "code", authorization_code.code)
             if not code:
                 raise TokenError("invalid_grant", "Code expired or already used")
+            record_grant_event(db, GrantEvent.ISSUED)
             return self._issue(db, client.client_id, code["scopes"], secrets.token_hex(16))
 
     async def load_refresh_token(self, client, refresh_token):
@@ -194,6 +197,8 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
                 replay = self.store.get(db, "spent_refresh", digest(refresh_token))
                 if replay and replay["client_id"] == client.client_id:
                     db.execute("DELETE FROM records WHERE family=?", (replay["family"],))
+                    record_grant_event(db, GrantEvent.CLIENT_REVOKED_SPENT if REVOCATION_REQUEST.get()
+                                       else GrantEvent.REFRESH_REUSE)
         if not data or data["client_id"] != client.client_id:
             return None
         return RefreshToken.model_validate(data)
@@ -209,12 +214,14 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
                 replay = self.store.get(db, "spent_refresh", refresh_token.token)
                 if replay and replay["client_id"] == client.client_id:
                     db.execute("DELETE FROM records WHERE family=?", (replay["family"],))
+                    record_grant_event(db, GrantEvent.REFRESH_CONFLICT)
                 result = None
             else:
                 db.execute("DELETE FROM records WHERE family=? AND kind IN ('access','refresh')", (row[0],))
                 self.store.put(db, "spent_refresh", refresh_token.token,
                                {"client_id": client.client_id, "family": row[0]},
                                time.time() + REFRESH_TTL, row[0])
+                record_grant_event(db, GrantEvent.ROTATED)
                 result = self._issue(db, client.client_id, scopes, row[0])
         if result is None:
             raise TokenError("invalid_grant", "Refresh token expired or already used")
@@ -237,3 +244,4 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
                              (token.token,)).fetchone()
             if row:
                 db.execute("DELETE FROM records WHERE family=?", (row[0],))
+                record_grant_event(db, GrantEvent.CLIENT_REVOKED)

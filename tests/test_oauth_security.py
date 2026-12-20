@@ -170,6 +170,23 @@ class OAuthSecurityTests(unittest.IsolatedAsyncioTestCase):
         with migrated.store.transaction() as db:
             self.assertEqual(db.execute("SELECT open_until FROM enrollment").fetchone()[0], 0)
 
+    async def test_spent_refresh_revocation_and_exchange_have_distinct_local_events(self):
+        for path, expected in (("/revoke", "client_revoked_spent"), ("/token", "refresh_reuse")):
+            with self.subTest(path=path):
+                tokens = await self.issue_access()
+                form = {"grant_type": "refresh_token", "client_id": "security-test",
+                        "client_secret": "fixture-secret", "refresh_token": tokens.refresh_token,
+                        "resource": "https://mcp.example.org/mcp"}
+                rotated = (await self.http.post("/token", data=form)).json()
+                if path == "/revoke":
+                    form["token"] = tokens.refresh_token
+                    form["token_type_hint"] = "refresh_token"
+                response = await self.http.post(path, data=form)
+                self.assertEqual(response.status_code, 200 if path == "/revoke" else 400)
+                self.assertIsNone(await self.provider.load_access_token(rotated["access_token"]))
+                self.assertEqual(self.provider.store.status()["events"][-1]["event"], expected)
+        self.assertEqual((await self.http.get("/oauth/status")).status_code, 404)
+
     async def test_local_window_expires_and_survives_restart(self):
         self.provider.open_enrollment()
         restarted = PersonalOAuthProvider(self.provider.store.path, "https://mcp.example.org/mcp")

@@ -11,12 +11,27 @@ from pydantic import AnyHttpUrl
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Route
 
+from .personal_oauth import REVOCATION_REQUEST
+
 
 PRIVATE_HEADERS = {
     "Cache-Control": "no-store", "Pragma": "no-cache",
     "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
 }
+
+
+def _mark_revocation(app):
+    # The SDK loads refresh tokens for both /revoke and /token. Keep its
+    # authentication, request limits and responses intact on both endpoints.
+    async def marked(scope, receive, send):
+        marker = REVOCATION_REQUEST.set(True)
+        try:
+            await app(scope, receive, send)
+        finally:
+            REVOCATION_REQUEST.reset(marker)
+
+    return marked
 
 
 def oauth_routes(provider):
@@ -37,6 +52,9 @@ def oauth_routes(provider):
         return await handler.handle(request)
 
     routes = [route for route in routes if route.path not in ("/token", "/.well-known/oauth-authorization-server")]
+    for route in routes:
+        if route.path == "/revoke":
+            route.app = _mark_revocation(route.app)
     routes.append(Route("/.well-known/oauth-authorization-server",
                         endpoint=cors_middleware(MetadataHandler(metadata).handle, ["GET", "OPTIONS"]),
                         methods=["GET", "OPTIONS"]))

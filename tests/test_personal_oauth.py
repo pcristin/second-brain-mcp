@@ -1,11 +1,18 @@
 """Personal OAuth grant and credential boundaries."""
 
 import base64
+import contextlib
 import hashlib
+import io
+import json
+import os
 from pathlib import Path
+import sqlite3
+import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.auth.provider import AuthorizationParams, AuthorizeError, TokenError
@@ -13,6 +20,7 @@ from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
 
 from second_brain_mcp.personal_oauth import PersonalOAuthProvider
+from second_brain_mcp import oauth_admin
 
 
 RESOURCE = "https://mcp.example.org/mcp"
@@ -87,6 +95,109 @@ class PersonalOAuthTests(unittest.IsolatedAsyncioTestCase):
         await self.provider.revoke_token(token)
         self.assertIsNone(await self.provider.load_access_token(rotated.access_token))
         self.assertIsNone(await self.provider.load_refresh_token(self.client, rotated.refresh_token))
+        self.assertEqual(self.events(), ["issued", "rotated", "client_revoked"])
+
+    def admin(self, command):
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["oauth_admin", "--state", str(self.db), command]), \
+                patch.dict(os.environ, SECOND_BRAIN_MCP_PUBLIC_URL="https://mcp.example.org"), \
+                contextlib.redirect_stdout(output):
+            oauth_admin.main()
+        return output.getvalue()
+
+    def events(self):
+        return [item["event"] for item in self.provider.store.status()["events"]]
+
+    async def test_status_survives_upgrade_and_restart_without_identifying_data(self):
+        tokens = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        with self.provider.store.transaction() as db:
+            db.execute("DROP TABLE IF EXISTS grant_events")
+        restarted = PersonalOAuthProvider(self.db, RESOURCE)
+        self.assertIsNotNone(await restarted.load_access_token(tokens.access_token))
+        refresh = await restarted.load_refresh_token(self.client, tokens.refresh_token)
+        rotated = await restarted.exchange_refresh_token(self.client, refresh, ["mcp"])
+        output = self.admin("status")
+        status = json.loads(output)
+        self.assertEqual(status["renewable_grants"], 1)
+        self.assertFalse(status["enrollment_open"])
+        self.assertEqual(status["events"][0]["event"], "rotated")
+        self.assertEqual(set(status["events"][0]), {"event", "at"})
+        for value in (self.client.client_id, self.client.client_secret, RESOURCE, CALLBACK,
+                      tokens.access_token, tokens.refresh_token, refresh.token, rotated.refresh_token):
+            self.assertNotIn(value, output)
+        self.admin("revoke-all")
+        self.assertEqual(self.events(), ["rotated", "owner_revoked_all"])
+        self.assertEqual(json.loads(self.admin("status"))["renewable_grants"], 0)
+        self.assertIsNone(await restarted.load_access_token(rotated.access_token))
+
+    async def test_expired_refresh_is_visible_before_and_after_cleanup(self):
+        await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        with self.provider.store.transaction() as db:
+            db.execute("UPDATE records SET expires=? WHERE kind='refresh'", (time.time() - 1,))
+        status = self.provider.store.status()
+        self.assertEqual(status["expired_refreshes"], 1)
+        self.assertEqual(status["renewable_grants"], 0)
+        await self.approved_code()
+        self.assertEqual(self.events(), ["issued", "expired_refresh_purged"])
+        self.assertEqual(self.provider.store.status()["expired_refreshes"], 0)
+
+    async def test_active_grant_with_expired_registration_is_reported(self):
+        await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        with self.provider.store.transaction() as db:
+            db.execute("UPDATE records SET expires=0 WHERE kind='client'")
+        status = self.provider.store.status()
+        self.assertEqual(status["renewable_grants"], 0)
+        self.assertEqual(status["grants_with_unavailable_clients"], 1)
+
+    async def test_unavailable_event_log_does_not_prevent_revocation(self):
+        tokens = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        access = await self.provider.load_access_token(tokens.access_token)
+        with self.provider.store.transaction() as db:
+            db.execute("""CREATE TRIGGER reject_event BEFORE INSERT ON grant_events
+                          BEGIN SELECT RAISE(ABORT, 'private fixture detail'); END""")
+        with self.assertLogs("second_brain_mcp.oauth_store", level="WARNING") as logs:
+            await self.provider.revoke_token(access)
+        self.assertNotIn("private fixture detail", str(logs.output))
+        self.assertIsNone(await self.provider.load_access_token(tokens.access_token))
+        self.assertIsNone(await self.provider.load_refresh_token(self.client, tokens.refresh_token))
+
+    async def test_reuse_only_invalidates_the_affected_grant(self):
+        first = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        second = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        grant = await self.provider.load_refresh_token(self.client, first.refresh_token)
+        rotated = await self.provider.exchange_refresh_token(self.client, grant, ["mcp"])
+        other = self.client.model_copy(update={"client_id": "other"})
+        self.assertIsNone(await self.provider.load_refresh_token(other, first.refresh_token))
+        self.assertEqual(self.events(), ["issued", "issued", "rotated"])
+        self.assertIsNone(await self.provider.load_refresh_token(self.client, first.refresh_token))
+        self.assertIsNone(await self.provider.load_access_token(rotated.access_token))
+        self.assertIsNotNone(await self.provider.load_access_token(second.access_token))
+        self.assertEqual(self.provider.store.status()["renewable_grants"], 1)
+
+    async def test_database_rollback_never_issues_a_second_refresh_grant(self):
+        tokens = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        grant = await self.provider.load_refresh_token(self.client, tokens.refresh_token)
+        with self.provider.store.transaction() as db:
+            db.execute("""CREATE TRIGGER abort_transaction BEFORE INSERT ON grant_events
+                          BEGIN SELECT RAISE(ROLLBACK, 'transaction lost'); END""")
+        with self.assertRaises(sqlite3.DatabaseError):
+            await self.provider.exchange_refresh_token(self.client, grant, ["mcp"])
+        self.assertEqual(self.provider.store.status()["renewable_grants"], 1)
+        self.assertIsNotNone(await self.provider.load_refresh_token(self.client, tokens.refresh_token))
+        self.assertEqual(self.events(), ["issued"])
+
+    async def test_grant_history_bounded_and_failed_rotation_leaves_no_event(self):
+        tokens = await self.provider.exchange_authorization_code(self.client, await self.approved_code())
+        grant = await self.provider.load_refresh_token(self.client, tokens.refresh_token)
+        with patch.object(self.provider, "_issue", side_effect=RuntimeError("fixture failure")):
+            with self.assertRaises(RuntimeError):
+                await self.provider.exchange_refresh_token(self.client, grant, ["mcp"])
+        self.assertEqual(self.events(), ["issued"])
+        self.assertIsNotNone(await self.provider.load_access_token(tokens.access_token))
+        for _ in range(257):
+            tokens = await self.provider.exchange_refresh_token(self.client, grant, ["mcp"])
+            grant = await self.provider.load_refresh_token(self.client, tokens.refresh_token)
+        self.assertEqual(self.events(), ["rotated"] * 256)
 
     async def test_spent_refresh_replay_revokes_replacement_family(self):
         for replay_via_load in (True, False):
@@ -101,6 +212,8 @@ class PersonalOAuthTests(unittest.IsolatedAsyncioTestCase):
                     await self.provider.exchange_refresh_token(self.client, refresh, ["mcp"])
             self.assertIsNone(await self.provider.load_access_token(rotated.access_token))
             self.assertIsNone(await self.provider.load_refresh_token(self.client, rotated.refresh_token))
+            expected = "refresh_reuse" if replay_via_load else "refresh_conflict"
+            self.assertEqual(self.events()[-1], expected)
 
     async def test_rejects_wrong_resource_scopes_client_and_redirect(self):
         for change in ({"resource": "https://other.test/mcp"}, {"resource": None},

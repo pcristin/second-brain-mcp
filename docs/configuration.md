@@ -35,6 +35,41 @@ can send selected queries and eligible content to that provider. Review the
 data boundary before enabling semantic retrieval, triage or external evaluation.
 The release checks use fixtures and temporary vaults.
 
+## Checking an OAuth connection
+
+Keep the private OAuth database outside the application checkout. Preserve
+the same file and HTTPS origin across upgrades and rollbacks. Run this
+command as the service account with the service environment loaded, before
+and after a restart.
+
+```sh
+uv run --locked python -m second_brain_mcp.oauth_admin \
+  --state "${SECOND_BRAIN_MCP_OAUTH_STATE_PATH:?set the OAuth state path}" status
+```
+
+`renewable_grants` counts unexpired refresh tokens with usable client
+registrations. Check the connection from the client too. The server cannot
+tell whether the client still holds its latest token. A one-hour access
+token can expire while the connection remains renewable.
+
+The local command shows the last 256 recorded events in order, each with
+a UTC timestamp and an event type. History starts when you upgrade. It
+contains no tokens, client identifiers, URLs or request bodies. Keep it private.
+
+| Event | What happened |
+| --- | --- |
+| `issued`, `rotated` | The server issued a new grant or replaced its refresh token. |
+| `refresh_reuse`, `refresh_conflict` | A previously used token reached the token endpoint, or a competing exchange consumed it first. Replay protection invalidated that grant. |
+| `client_revoked`, `client_revoked_spent` | A client requested revocation with a current or previously rotated token. |
+| `owner_revoked_all` | The local operator ran `revoke-all`. |
+| `expired_refresh_purged` | Cleanup removed expired refresh tokens. The timestamp marks cleanup and can be later than expiry. |
+
+If a grant is gone, reconnect through the client. Use `open-enrollment` in
+place of `status` for a ten-minute pairing window. Approve only the request
+ID displayed in your own waiting browser tab with `approve REQUEST_ID`.
+Approval closes enrollment. Use `close-enrollment` if you cancel. Never
+share a callback URL or retry an old refresh token by hand.
+
 ## Standard backups and safe restores
 
 Use a private archive directory. A standard backup includes wiki pages,
