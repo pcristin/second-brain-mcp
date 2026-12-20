@@ -1,0 +1,19 @@
+[project]
+name = "second-brain-mcp"
+version = "0.9.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "mcp==2.2.0",
+  "numpy>=2.2,<3",
+  "pymorphy3==2.0.6",
+  "pymorphy3-dicts-ru==2.4.417150.4580142",
+]
+
+[project.optional-dependencies]
+local-rerank = [
+  "onnxruntime==1.32.0",
+  "tokenizers==0.23.3",
+]
+
+[tool.uv]
+package = false

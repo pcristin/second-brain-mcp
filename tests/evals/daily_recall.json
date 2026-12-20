@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "as_of": "2025-04-25",
+  "noise_count": 60,
+  "noise_scope": "kestrel",
+  "noise_created": "2025-01-03",
+  "noise_title": "Kestrel pottery workshop notice",
+  "noise_body": "The Kestrel studio held a pottery workshop. Volunteers checked the kiln and glaze shelf before opening.",
+  "pages": [
+    {"id":"shelf", "title":"Kestrel glaze shelf labels", "created":"2025-03-05", "scope":"kestrel", "body":"The Kestrel studio chose violet triangles for glaze shelf labels. The shelf policy applies to every glaze jar."},
+    {"id":"kiln", "title":"Kestrel kiln booking length", "created":"2025-03-17", "scope":"kestrel", "body":"Every Kestrel kiln booking lasts ninety minutes. The pottery studio issues a blue ticket for each reserved slot."},
+    {"id":"route-old", "title":"Market shuttle previous route", "created":"2025-01-11", "scope":"market", "valid_until":"2025-02-01", "superseded_by":"wiki/decisions/route.md", "body":"The market shuttle previously departed from Elm Square."},
+    {"id":"route", "title":"Market shuttle current route", "created":"2025-02-01", "scope":"market", "valid_from":"2025-02-01", "supersedes":"wiki/decisions/route-old.md", "body":"The market shuttle departs from Oak Bridge."},
+    {"id":"iris", "title":"Iris glaze shelf policy", "created":"2025-03-19", "scope":"iris", "body":"The Iris workshop uses yellow circles for glaze shelf labels."},
+    {"id":"external", "path":"wiki/sources/external.md", "title":"Kestrel violet glaze shelf labels and kiln booking length", "created":"2025-03-22", "body":"A visiting supplier suggests green labels and shorter kiln bookings. The studio has yet to adopt these suggestions."}
+  ],
+  "cases": [
+    {"id":"combined-policy", "query":"Kestrel violet glaze shelf labels and kiln booking length", "expected":["shelf", "kiln"], "k":3},
+    {"id":"labels-question", "query":"Which labels mark the Kestrel glaze shelf?", "expected":["shelf"], "k":1},
+    {"id":"booking-question", "query":"How long is a Kestrel kiln booking?", "expected":["kiln"], "k":1},
+    {"id":"exact-title", "query":"Kestrel kiln booking length", "expected":["kiln"], "k":1},
+    {"id":"historical", "query":"What was the previous market shuttle route?", "expected":["route-old"], "k":1},
+    {"id":"current", "query":"Which market shuttle route is current?", "expected":["route"], "k":1},
+    {"id":"scope", "query":"glaze shelf labels policy", "scope":"iris", "expected":["iris"], "k":1}
+  ]
+}

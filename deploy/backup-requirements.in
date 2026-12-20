@@ -1,0 +1,2 @@
+# Dedicated backup worker only; the MCP runtime does not import this SDK.
+boto3==1.43.114

@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import re
+import sys
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from second_brain_mcp.runtime_config import vault_root
+
+VAULT_ROOT = vault_root()
+SCAN_ROOTS = ["wiki", "reviews", "templates", "AGENTS.md", "README.md", "purpose.md", "schema.md"]
+RULES = [
+    ("openai_api_key", re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}")),
+    ("private_key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("password_assignment", re.compile(r"(?i)\bpassword\s*[:=]")),
+    ("token_assignment", re.compile(r"(?i)\b(token|cookie|secret)\s*[:=]")),
+]
+
+
+def markdown_files():
+    for entry in SCAN_ROOTS:
+        path = VAULT_ROOT / entry
+        if path.is_file() and path.suffix == ".md":
+            yield path
+        elif path.is_dir():
+            yield from path.rglob("*.md")
+
+
+def main() -> int:
+    findings = []
+    for page in markdown_files():
+        for line_no, line in enumerate(page.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for rule_name, rule in RULES:
+                if rule.search(line):
+                    findings.append((page.relative_to(VAULT_ROOT).as_posix(), line_no, rule_name))
+
+    for path, line_no, rule_name in findings:
+        print(f"{path}:{line_no}: possible sensitive value ({rule_name})")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

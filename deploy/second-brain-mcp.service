@@ -1,0 +1,47 @@
+[Unit]
+Description=Second Brain Native MCP Streamable HTTP Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=second-brain
+Group=second-brain
+Type=simple
+WorkingDirectory=/opt/second-brain
+EnvironmentFile=/etc/second-brain/server.env
+Environment=SECOND_BRAIN_ROOT=/var/lib/second-brain/vault
+Environment=SECOND_BRAIN_MCP_HOST=127.0.0.1
+Environment=SECOND_BRAIN_MCP_PORT=8765
+Environment=SECOND_BRAIN_MCP_PATH=/mcp
+Environment=SECOND_BRAIN_MCP_ENABLE_WRITE=0
+Environment=SECOND_BRAIN_MCP_ENABLE_OPENAI=0
+Environment=SECOND_BRAIN_MCP_MAX_CONCURRENCY=8
+ExecStart=/opt/second-brain/.venv/bin/python -m second_brain_mcp.native_server
+TimeoutStopSec=300
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/second-brain/vault
+PrivateDevices=true
+ProtectClock=true
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

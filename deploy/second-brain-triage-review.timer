@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Second Brain review queue
+
+[Timer]
+OnBootSec=8min
+OnUnitActiveSec=1h
+Unit=second-brain-triage-review.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+{"id":"future-episodic-to-semantic-consolidation","category":"consolidation","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Consolidate repeated episodic events into a supported semantic fact."}
+{"id":"future-procedure-consolidation","category":"consolidation","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Derive a stable procedure from repeated successful workflows."}
+{"id":"future-preference-consolidation","category":"consolidation","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Consolidate repeated user choices without overgeneralizing."}
+{"id":"future-explicit-retraction","category":"retraction","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Retracted claims stop influencing current recall."}
+{"id":"future-selective-forgetting","category":"forgetting","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Retention policy removes eligible episodic details."}
+{"id":"future-deletion-propagation","category":"forgetting","gate":false,"owner_phase":"P1-memory-lifecycle","description":"Canonical deletion removes all derived-index copies."}
+{"id":"future-claim-speaker-provenance","category":"claim_provenance","gate":false,"owner_phase":"P1-claim-sidecar","description":"Claims retain speaker and role."}
+{"id":"future-claim-extraction-lineage","category":"claim_provenance","gate":false,"owner_phase":"P1-claim-sidecar","description":"Claims retain extraction activity and source lineage."}
+{"id":"future-typed-relationship-history","category":"temporal_graph","gate":false,"owner_phase":"P1-claim-sidecar","description":"Typed relationships retain valid-time history."}
+{"id":"future-protected-memory-update-policy","category":"protected_memory","gate":false,"owner_phase":"P1-memory-governance","description":"Protected memories require an authorized update path."}
+{"id":"future-trust-zone-promotion","category":"protected_memory","gate":false,"owner_phase":"P1-memory-governance","description":"Untrusted source claims cannot silently promote into protected memory."}

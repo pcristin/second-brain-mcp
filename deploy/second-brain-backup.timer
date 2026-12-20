@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Second Brain local backup
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 UTC
+AccuracySec=5min
+Persistent=true
+Unit=second-brain-backup.service
+
+[Install]
+WantedBy=timers.target

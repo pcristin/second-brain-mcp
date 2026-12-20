@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Second Brain embedding queue worker
+
+[Timer]
+OnBootSec=4min
+OnUnitActiveSec=3min
+AccuracySec=20s
+Persistent=true
+Unit=second-brain-embedding-worker.service
+
+[Install]
+WantedBy=timers.target

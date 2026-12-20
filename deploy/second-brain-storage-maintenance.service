@@ -1,0 +1,17 @@
+[Unit]
+Description=Lossless Second Brain storage maintenance
+After=local-fs.target
+Before=second-brain-private-backup.service
+
+[Service]
+User=second-brain
+Group=second-brain
+Type=oneshot
+WorkingDirectory=/opt/second-brain
+ExecStart=/opt/second-brain/.venv/bin/python -B scripts/maintain_storage.py --root /var/lib/second-brain/vault
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/second-brain/vault
+TimeoutStartSec=900

@@ -1,0 +1,63 @@
+# Contributing to Second Brain
+
+A good first change improves one part of the journey from a question to its
+source. Try the [moon garden example](README.md#try-it), then follow the call
+into the relevant module.
+
+## Find your way around
+
+| Area | Starting point |
+| --- | --- |
+| HTTP transport, authentication and server settings | [native_server.py](second_brain_mcp/native_server.py) |
+| Vault operations | [vault.py](second_brain_mcp/vault.py) |
+| Note creation and commit receipts | [memory_save.py](second_brain_mcp/memory_save.py) |
+| Context retrieval | [recall_service.py](second_brain_mcp/recall_service.py) |
+| Page metadata and indexing | [schema.md](schema.md) |
+| Synthetic evaluation cases | [tests/evals](tests/evals/) |
+
+## Test a change
+
+Use Python 3.12, Git and uv. Work in a fresh clone without credentials or
+an existing vault in the environment. The suite uses temporary directories,
+Git repositories, GnuPG and loopback sockets.
+
+```sh
+uv sync --locked --no-install-project
+uv run --locked python -m unittest discover -s tests
+```
+
+If you change the optional messaging adapter, run its Node.js tests as well.
+
+```sh
+node deploy/openclaw-native-drafts.test.mjs
+```
+
+After committing, run the release checks. The verifier exports the selected
+commit into a temporary directory, installs the locked dependencies and runs
+the test suite and evaluations. Uncommitted changes are outside that export.
+
+```sh
+uv run --locked python scripts/verify_release_candidate.py --revision HEAD
+```
+
+The production smoke script requires a service you control and can use
+provider-backed retrieval. The local release checks work with synthetic data.
+
+## Before opening a pull request
+
+- Describe the behavior you changed and a small example that exercises it.
+- Add a regression test for a bug or a representative case for a new feature.
+- Invent fixture content from scratch. Check names, dates, schedules and
+  filenames as carefully as credentials. Leave private data and host settings
+  outside the checkout.
+- Inspect `git diff --cached` before committing. Review the commits you plan
+  to share and scan both the checkout and history with
+  [Gitleaks](https://github.com/gitleaks/gitleaks).
+
+```sh
+gitleaks dir --redact .
+gitleaks git --redact --log-opts="--all --full-history --root" .
+```
+
+Keep reports and diagnostics local. When describing a problem publicly, include
+only a minimal reproduction with synthetic data and the relevant tool versions.

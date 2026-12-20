@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted Second Brain delivery to S3-compatible storage
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+Unit=second-brain-offhost-backup.service
+
+[Install]
+WantedBy=timers.target

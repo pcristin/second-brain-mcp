@@ -1,0 +1,17 @@
+[Unit]
+Description=Verified encrypted Second Brain backup
+After=local-fs.target
+
+[Service]
+User=second-brain
+Group=second-brain
+Type=oneshot
+WorkingDirectory=/opt/second-brain
+ExecStart=/opt/second-brain/.venv/bin/python -B scripts/private_backup_second_brain.py create --application-root /opt/second-brain --root /var/lib/second-brain/vault --output-dir /var/lib/second-brain/vault/backups-private --key /etc/second-brain/backup.key --keep 1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/second-brain/vault/backups-private /var/lib/second-brain/vault/.second-brain-cache /var/lib/second-brain/vault/.second-brain-state
+RestrictAddressFamilies=AF_UNIX
+TimeoutStartSec=1800

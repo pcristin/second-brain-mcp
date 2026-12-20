@@ -1,0 +1,14 @@
+{
+  "payload": {
+    "message": "Prepare the owner's weekly Second Brain digest for the seven days ending now. Display dates and times in UTC; the job retains its existing UTC schedule. Use only the configured second-brain MCP tools. Read list_recent and actual pages to identify up to five useful new or updated memories; do not confuse old facts with new events. Call triage_status before list_reviews. Distinguish current owner decisions (owner_action_required), autonomous pending work, retained unverified records, operational failures and original capture/source reviews; these counts describe different populations. Never treat list_reviews.total or pending_verification as the number of owner decisions. Use list_reviews to show up to three relevant original reviews or genuine current owner decisions with source-grounded next actions; do not turn retained historical records into tasks or promote/resolve anything. If nothing needs the owner, say so briefly and keep routine background processing quiet. Use recall_context(mode=\"fast\") or search_wiki to resurface one older idea relevant to this week's material, with a clear connection grounded in the notes. Keep the whole digest under 450 words, in the language appropriate to the owner's notes. Use short sections and source titles or vault-relative paths. If there are no new notes, say so briefly and resurface an older idea if useful; do not manufacture an inbox task. Do not invent activity, expose secrets, execute shell, change files, or create more schedules. Return the digest as the final answer; the scheduler delivers it once to the owner's Telegram DM. Do not also call message. If the MCP is unavailable, clearly report that the digest could not be prepared, without claiming the vault was empty.",
+    "toolsAllow": [
+      "second-brain__list_recent",
+      "second-brain__read_page",
+      "second-brain__list_reviews",
+      "second-brain__recall_context",
+      "second-brain__search_wiki",
+      "second-brain__hybrid_search_wiki",
+      "second-brain__triage_status"
+    ]
+  }
+}

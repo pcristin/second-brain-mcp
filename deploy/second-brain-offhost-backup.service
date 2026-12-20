@@ -1,0 +1,23 @@
+[Unit]
+Description=Readback-verified encrypted Second Brain backup to S3-compatible storage
+After=network-online.target second-brain-private-backup.service
+Wants=network-online.target
+ConditionPathExists=/etc/second-brain/s3-credentials.json
+
+[Service]
+User=second-brain
+Group=second-brain
+Type=oneshot
+Environment=SECOND_BRAIN_OFFHOST_BACKUP_PREFIX=second-brain
+EnvironmentFile=/etc/second-brain/backup.env
+WorkingDirectory=/opt/second-brain
+ExecStart=/opt/second-brain/.backup-runtime/bin/python -B scripts/upload_private_backup_s3.py --source-dir /var/lib/second-brain/vault/backups-private --state-dir /var/lib/second-brain/delivery --credentials /etc/second-brain/s3-credentials.json --bucket ${SECOND_BRAIN_OFFHOST_BACKUP_BUCKET} --prefix ${SECOND_BRAIN_OFFHOST_BACKUP_PREFIX}
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/second-brain/delivery
+InaccessiblePaths=/etc/second-brain/backup.key /var/lib/second-brain/vault/.env.local
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=1800

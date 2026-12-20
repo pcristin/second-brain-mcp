@@ -1,0 +1,33 @@
+[Unit]
+Description=Create Second Brain local backup
+After=second-brain-mcp.service
+
+[Service]
+User=second-brain
+Group=second-brain
+Type=oneshot
+WorkingDirectory=/opt/second-brain
+Environment=SECOND_BRAIN_BACKUP_DIR=/var/lib/second-brain/vault/backups
+ExecStart=/opt/second-brain/.venv/bin/python -B /opt/second-brain/scripts/backup_second_brain.py create --root /var/lib/second-brain/vault --output-dir /var/lib/second-brain/vault/backups --keep 1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/second-brain/vault/backups /var/lib/second-brain/vault/.second-brain-cache /var/lib/second-brain/vault/.second-brain-state
+PrivateDevices=true
+ProtectClock=true
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

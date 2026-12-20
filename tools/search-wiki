@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import json
+import sys
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from second_brain_mcp.runtime_config import vault_root
+
+VAULT_ROOT = vault_root()
+
+from second_brain_mcp.server import Vault
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("usage: search-wiki QUERY", file=sys.stderr)
+        return 2
+    query = " ".join(sys.argv[1:])
+    print(json.dumps(Vault(VAULT_ROOT).search_wiki(query), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

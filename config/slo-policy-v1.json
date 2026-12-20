@@ -1,0 +1,78 @@
+{
+  "policy_version": "2026-12-18.1",
+  "metrics_schema_version": "1",
+  "rolling_window_size": 1000,
+  "runtime_contracts": {
+    "server_version": "0.9.0",
+    "protocol_version": "2026-07-28",
+    "supported_protocol_versions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "retrieval_policy_version": "5-subject-v2-224647517ddffd1c",
+    "chunk_identity_version": "5",
+    "embedding_lineage_contract_version": "1",
+    "metrics_schema_version": "1"
+  },
+  "required_release_gates": [
+    "unit_tests",
+    "memory_p1",
+    "capture",
+    "attributed_capture",
+    "recall",
+    "mixed_recall",
+    "russian_reminders",
+    "postwrite_rerank",
+    "fast_overlap",
+    "canonical_write_lock",
+    "worker_refresh",
+    "recall_metrics_overlap",
+    "balanced_deadline",
+    "recall_recovery",
+    "answer_context",
+    "semantic_fixture",
+    "source_size",
+    "slo_policy"
+  ],
+  "live_slos": {
+    "fast_recall": {
+      "min_samples": 100,
+      "p95_ms_max": 1000,
+      "p99_ms_max": 2000
+    },
+    "balanced_recall": {
+      "min_samples": 20,
+      "p95_ms_max": 5000,
+      "degradation_rate_max": 0.05,
+      "hard_deadline_ms": 8000,
+      "transport_overhead_ms_max": 250
+    },
+    "capture": {
+      "min_samples": 100,
+      "accepted_rate_min": 0.99,
+      "accepted_outcomes": [
+        "created",
+        "appended",
+        "routed_review",
+        "recorded_unverified"
+      ]
+    }
+  },
+  "release_profiles": {
+    "ci": {
+      "fast_iterations": 10,
+      "balanced_iterations": 3,
+      "fast_p95_ms_max": 1000,
+      "fast_p99_ms_max": 2000,
+      "balanced_max_ms": 8250,
+      "deadline_seconds": 8.0
+    },
+    "production": {
+      "fast_iterations": 100,
+      "balanced_iterations": 20
+    }
+  }
+}

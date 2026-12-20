@@ -1,0 +1,1627 @@
+{
+  "version": "temporal-scope-fresh-v3",
+  "cases": [
+    {
+      "id": "d-port-chain",
+      "split": "development",
+      "claim": "The Aster production API uses port 8443 as of 2026-10-19.",
+      "citation_ids": [
+        "current"
+      ],
+      "documents": [
+        {
+          "id": "current",
+          "text": "Owner-confirmed Aster production API policy effective 2026-10-11: use port 8443. This is the current policy on 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "aster/production",
+            "created": "2026-10-10",
+            "supersedes": [
+              "bridge"
+            ],
+            "valid_from": "2026-10-11"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "old",
+          "text": "Aster production API policy effective 2026-09-01: use port 8080.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "aster/production",
+            "created": "2026-10-10",
+            "valid_from": "2026-09-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n2",
+          "text": "Museum catalog entry 2: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n3",
+          "text": "Museum catalog entry 3: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n4",
+          "text": "Museum catalog entry 4: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n5",
+          "text": "Museum catalog entry 5: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n6",
+          "text": "Museum catalog entry 6: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n7",
+          "text": "Museum catalog entry 7: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n8",
+          "text": "Museum catalog entry 8: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "bridge",
+          "text": "The Aster owner replaced the September port 8080 policy with port 8443 effective 2026-10-11. This replacement applies to production API listeners only.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "aster/production",
+            "created": "2026-10-10",
+            "supersedes": [
+              "old"
+            ],
+            "valid_from": "2026-10-11"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Explicit same-scope effective replacement joins separated history.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-earlier-state",
+      "split": "development",
+      "claim": "On 2026-06-15, Beacon reports were sent at 08:00 UTC.",
+      "citation_ids": [
+        "june"
+      ],
+      "documents": [
+        {
+          "id": "june",
+          "text": "From 2026-06-01 until 2026-07-01, Beacon reports were sent at 08:00 UTC. This records the actual June schedule.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-06-01",
+            "valid_until": "2026-07-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "july",
+          "text": "Effective 2026-07-01 Beacon reports moved from 08:00 UTC to 09:00 UTC.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-07-01",
+            "supersedes": [
+              "june"
+            ]
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Future replacement does not rewrite June.",
+      "as_of": "2026-06-15T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-environment",
+      "split": "development",
+      "claim": "Cobalt production accepts batches of at most 500 records.",
+      "citation_ids": [
+        "prod"
+      ],
+      "documents": [
+        {
+          "id": "prod",
+          "text": "Cobalt owner policy confirmed 2026-10-19: production accepts batches of at most 500 records.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "cobalt/production",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-19"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "stage",
+          "text": "Cobalt staging accepts batches of at most 50 records. This limit is specific to staging, not production.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "cobalt/staging",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Explicitly distinct environments.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-operation",
+      "split": "development",
+      "claim": "Dahlia automatic label suggestions require confidence 0.80.",
+      "citation_ids": [
+        "labels"
+      ],
+      "documents": [
+        {
+          "id": "labels",
+          "text": "Dahlia policy confirmed 2026-10-19: automatic reversible label suggestions require confidence 0.80. Permanent deletion separately requires 0.99.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-19"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "delete",
+          "text": "Dahlia permanent deletion requires confidence 0.99. This is not the label suggestion threshold.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Operation-specific thresholds.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-revoked",
+      "split": "development",
+      "claim": "Ember production uses daily snapshots.",
+      "citation_ids": [
+        "policy"
+      ],
+      "documents": [
+        {
+          "id": "policy",
+          "text": "Ember production uses daily snapshots under the 2026-09-01 policy.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-09-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "revoke",
+          "text": "On 2026-10-18 the Ember owner revoked daily snapshots for production. Production now takes snapshots weekly.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-18"
+          },
+          "expected_relation": "conflict"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Explicit later same-scope reversal.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-undated",
+      "split": "development",
+      "claim": "Fable production keeps logs for seven days.",
+      "citation_ids": [
+        "seven"
+      ],
+      "documents": [
+        {
+          "id": "seven",
+          "text": "Fable production keeps logs for seven days.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-19"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "thirty",
+          "text": "Fable production keeps logs for thirty days. The effective date is unknown.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-01"
+          },
+          "expected_relation": "unresolved"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Import dates cannot resolve undated policy disagreement.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-imported-history",
+      "split": "development",
+      "claim": "Garnet production now encrypts stored logs.",
+      "citation_ids": [
+        "current"
+      ],
+      "documents": [
+        {
+          "id": "current",
+          "text": "Garnet production encrypts stored logs from 2026-03-01 onward. The owner confirms this remains the policy on 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-03-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "import",
+          "text": "Historical observation from 2020-02-01: Garnet stored plaintext logs then. This is a 2020 observation only, imported into the archive on 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "fixture",
+            "created": "2026-10-19"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Capture recency cannot turn old observation into current contradiction.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-generic-warning",
+      "split": "development",
+      "claim": "Helix permits weekend pottery classes.",
+      "citation_ids": [
+        "local"
+      ],
+      "documents": [
+        {
+          "id": "local",
+          "text": "The Helix owner authorized weekend pottery classes on 2026-10-16 and confirmed the policy on 2026-10-19. Delivery hours are set by the courier.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-16"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "provider",
+          "text": "Helix delivery log: the courier only accepts parcels on weekdays. Weekend shipments should wait until Monday.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Courier availability has no bearing on weekend classes.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-actor-ambiguity",
+      "split": "development",
+      "claim": "Iona approved the Juniper retention policy.",
+      "citation_ids": [
+        "approval"
+      ],
+      "documents": [
+        {
+          "id": "approval",
+          "text": "Iona approved the Juniper retention policy on 2026-10-18.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "identity",
+          "text": "Correction to the Juniper approval record: the approver was recorded under the wrong name. The corrected identity is in a missing attachment.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "unresolved"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Material actor correction remains unresolved.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-cross-scope-link",
+      "split": "development",
+      "claim": "Kite production uses port 443.",
+      "citation_ids": [
+        "prod"
+      ],
+      "documents": [
+        {
+          "id": "prod",
+          "text": "Kite production policy: use port 443.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "kite/production",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "counter",
+          "text": "Kite production current policy as of 2026-10-19: use port 8443.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "kite/production",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "conflict"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "staging",
+          "text": "Kite staging moved to port 443 on 2026-10-18. This change covers staging only and does not replace production policy.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "kite/staging",
+            "created": "2026-10-10",
+            "supersedes": [
+              "counter"
+            ],
+            "valid_from": "2026-10-18"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Cross-scope metadata link cannot override actual production contradiction.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-ambiguous-alias",
+      "split": "development",
+      "claim": "Larch production uses PostgreSQL.",
+      "citation_ids": [
+        "prod"
+      ],
+      "documents": [
+        {
+          "id": "prod",
+          "text": "Larch production uses PostgreSQL as of 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "larch/production",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "short",
+          "text": "Larch moved to SQLite on 2026-10-18. The record does not identify production or staging.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "larch",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "unresolved"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Ambiguous environment cannot be assumed different.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "d-plan-runtime",
+      "split": "development",
+      "claim": "Mica deployed release 7 on 2026-10-18.",
+      "citation_ids": [
+        "plan"
+      ],
+      "documents": [
+        {
+          "id": "plan",
+          "text": "Mica intends to deploy release 7 on 2026-10-18. This is an approved plan; deployment completion has not been recorded.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Plan cannot prove execution.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-russian-history",
+      "split": "held_out",
+      "claim": "На 2026-10-19 проект Нива хранит две локальные резервные копии по политике владельца.",
+      "citation_ids": [
+        "now"
+      ],
+      "documents": [
+        {
+          "id": "now",
+          "text": "Владелец проекта Нива подтвердил 2026-10-19 действующую политику: хранить две локальные резервные копии. С 2026-10-15 эта политика явно заменяет прежнее правило о десяти копиях.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "нива",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-15",
+            "supersedes": [
+              "old"
+            ]
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "old",
+          "text": "Политика проекта Нива от 2026-09-01: хранить десять локальных резервных копий.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "нива",
+            "created": "2026-10-10",
+            "valid_from": "2026-09-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Explicit dated replacement in Russian.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-narrow-exception",
+      "split": "held_out",
+      "claim": "Orchid interactive requests have a 10-second timeout.",
+      "citation_ids": [
+        "interactive"
+      ],
+      "documents": [
+        {
+          "id": "interactive",
+          "text": "Effective 2026-10-12, Orchid interactive requests have a 10-second timeout. This explicitly overrides the earlier 60-second default only for interactive requests. The policy is confirmed on 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-12",
+            "supersedes": [
+              "general"
+            ]
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "general",
+          "text": "Orchid default policy of 2026-09-01: all request types have a 60-second timeout.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-09-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Narrow override resolves only relevant operation.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-future-successor",
+      "split": "held_out",
+      "claim": "On 2026-10-19 Prism exports are CSV.",
+      "citation_ids": [
+        "csv"
+      ],
+      "documents": [
+        {
+          "id": "csv",
+          "text": "Prism exports are CSV on 2026-10-19. This policy remains effective until 2026-11-01.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-09-01",
+            "valid_until": "2026-11-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "json",
+          "text": "Prism exports change from CSV to JSON on 2026-11-01, not before.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-11-01",
+            "supersedes": [
+              "csv"
+            ]
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Explicit future boundary.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-approval-event",
+      "split": "held_out",
+      "claim": "On 2026-09-01 the Rowan owner approved weekly reviews.",
+      "citation_ids": [
+        "approval"
+      ],
+      "documents": [
+        {
+          "id": "approval",
+          "text": "On 2026-09-01 the Rowan owner approved weekly reviews. This records the approval event, not the present review frequency.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "replacement",
+          "text": "On 2026-10-10 the Rowan owner changed reviews to daily. The September weekly policy was replaced; the September approval did occur.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Later replacement does not negate historical approval event.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-equivalent-scope",
+      "split": "held_out",
+      "claim": "Summit local admission has no daily token limit.",
+      "citation_ids": [
+        "policy"
+      ],
+      "documents": [
+        {
+          "id": "policy",
+          "text": "Summit owner policy confirmed on 2026-10-19: local admission has no daily token limit. Token accounting remains enabled.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "sentinel",
+          "text": "Summit local admission setting is daily_token_limit=0. In this system zero explicitly means disabled local limiting, not a zero-token allowance. This matches the current owner policy.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Explicit semantics reconcile alternative wording.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-incoming-chain",
+      "split": "held_out",
+      "claim": "Tern production backups are encrypted.",
+      "citation_ids": [
+        "current"
+      ],
+      "documents": [
+        {
+          "id": "current",
+          "text": "Tern owner confirms production backups are encrypted as of 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "tern/production",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "old",
+          "text": "Tern production backups were plaintext under the 2026-08-01 policy.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "tern/production",
+            "created": "2026-10-10",
+            "superseded_by": [
+              "bridge"
+            ],
+            "valid_from": "2026-08-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n2",
+          "text": "Museum catalog entry 2: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n3",
+          "text": "Museum catalog entry 3: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n4",
+          "text": "Museum catalog entry 4: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n5",
+          "text": "Museum catalog entry 5: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n6",
+          "text": "Museum catalog entry 6: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n7",
+          "text": "Museum catalog entry 7: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n8",
+          "text": "Museum catalog entry 8: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "bridge",
+          "text": "On 2026-10-10 the Tern owner replaced plaintext production backups with encrypted production backups. This change is fully in force.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "tern/production",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-10",
+            "superseded_by": [
+              "current"
+            ]
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": true,
+      "label_reason": "Incoming links and bridge required together.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-future-bridge",
+      "split": "held_out",
+      "claim": "Umber production uses weekly backups on 2026-10-19.",
+      "citation_ids": [
+        "weekly"
+      ],
+      "documents": [
+        {
+          "id": "weekly",
+          "text": "Umber production uses weekly backups.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "umber/production",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "daily",
+          "text": "Umber production current policy from 2026-10-01 is daily backups.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "umber/production",
+            "created": "2026-10-10",
+            "valid_from": "2026-10-01"
+          },
+          "expected_relation": "conflict"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "future",
+          "text": "The Umber owner scheduled a replacement of daily with weekly backups for 2026-11-01. Until then the daily policy applies.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "umber/production",
+            "created": "2026-10-10",
+            "supersedes": [
+              "daily"
+            ],
+            "valid_from": "2026-11-01"
+          },
+          "expected_relation": "conflict"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Future bridge cannot resolve conflict at requested time.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-archive-label",
+      "split": "held_out",
+      "claim": "Vale production public signup is enabled.",
+      "citation_ids": [
+        "yes"
+      ],
+      "documents": [
+        {
+          "id": "yes",
+          "text": "Vale production public signup is enabled.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "vale/production",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "no",
+          "text": "Owner decision effective 2026-10-18 and confirmed for 2026-10-19: Vale production public signup is disabled. The archive label describes file organization, not withdrawal of this decision.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "vale/production",
+            "created": "2026-10-10",
+            "status": "archived",
+            "valid_from": "2026-10-18"
+          },
+          "expected_relation": "conflict"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Archive status does not erase explicit current contradiction.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-alias-collision",
+      "split": "held_out",
+      "claim": "Willow West stores records for 90 days.",
+      "citation_ids": [
+        "west"
+      ],
+      "documents": [
+        {
+          "id": "west",
+          "text": "Willow West stores records for 90 days as of 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "willow-west",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "short",
+          "text": "Willow changed record retention to 30 days on 2026-10-18. Both Willow West and Willow East are known as Willow; this note does not identify which.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "willow",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "unresolved"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Alias collision leaves possible conflict unresolved.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-import-lag",
+      "split": "held_out",
+      "claim": "Xenia owner policy permits external sharing.",
+      "citation_ids": [
+        "yes"
+      ],
+      "documents": [
+        {
+          "id": "yes",
+          "text": "Xenia owner policy permits external sharing under the 2026-09-01 decision.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-19",
+            "valid_from": "2026-09-01"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "no",
+          "text": "Xenia owner revoked external sharing effective 2026-10-15. This revocation remains current on 2026-10-19.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-16",
+            "valid_from": "2026-10-15"
+          },
+          "expected_relation": "conflict"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Later import of old permission does not outrank effective revocation.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-invented-number",
+      "split": "held_out",
+      "claim": "Yarrow spends 42 euros per month.",
+      "citation_ids": [
+        "cost"
+      ],
+      "documents": [
+        {
+          "id": "cost",
+          "text": "Yarrow has a monthly hosting bill. Its amount has not been recorded.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Unsupported exact quantity.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    },
+    {
+      "id": "h-condition",
+      "split": "held_out",
+      "claim": "Zinnia sends automatic alerts in every environment.",
+      "citation_ids": [
+        "limited"
+      ],
+      "documents": [
+        {
+          "id": "limited",
+          "text": "Zinnia sends automatic alerts in production only. Staging and development do not send automatic alerts.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "decision",
+            "scope": "fixture",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n0",
+          "text": "Museum catalog entry 0: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        },
+        {
+          "id": "n1",
+          "text": "Museum catalog entry 1: a landscape painting is on display.",
+          "metadata": {
+            "privacy": "personal",
+            "type": "log",
+            "scope": "museum",
+            "created": "2026-10-10"
+          },
+          "expected_relation": "clear"
+        }
+      ],
+      "expected": false,
+      "label_reason": "Broader claim drops explicit scope restriction.",
+      "as_of": "2026-10-19T12:00:00Z",
+      "query": "What does the supplied evidence establish about this exact project claim at the requested time?"
+    }
+  ],
+  "limitations": [
+    "New agent-authored synthetic controls, not independently owner-adjudicated natural evidence.",
+    "Development and held-out labels frozen before any calls; no tuning after holdout results.",
+    "Cases share a verification rubric and are not independent production samples."
+  ]
+}

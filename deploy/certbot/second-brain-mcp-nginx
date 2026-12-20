@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+if [ "${RENEWED_LINEAGE:-}" != "/etc/letsencrypt/live/mcp.example.org" ]; then
+    exit 0
+fi
+
+/usr/sbin/nginx -t
+/usr/bin/systemctl reload nginx.service

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "voice": {
+    "title": "Cedar greenhouse voice transcript",
+    "content": "For the Cedar greenhouse, I chose drip irrigation. Watering should begin at 06:30 each morning. This is my confirmed decision, not a supplier recommendation.",
+    "query": "When should Cedar greenhouse watering start?",
+    "required": "06:30"
+  },
+  "russian": {
+    "title": "Орбита — доставка отчёта",
+    "content": "Для проекта Орбита отправлять отчёт по пятницам. Получатель — Марина. Отчёт должен быть на русском языке.",
+    "query": "Орбита: кому отправлять еженедельный отчёт?",
+    "required": "Марина"
+  },
+  "pdf": {
+    "title": "Supplier PDF irrigation recommendations",
+    "content": "Page 1. Zephyr Pump ZP42 manual. Maximum working pressure: 2.8 bar. Page 2. Vendor suggests watering at 04:00. This is product guidance and is not the owner's watering decision.",
+    "query": "Zephyr Pump ZP42 maximum working pressure",
+    "required": "2.8 bar"
+  },
+  "correction": {
+    "title": "Cedar greenhouse watering decision",
+    "content": "Correction for the Cedar greenhouse: watering starts at 07:45 each morning. The previous 06:30 schedule is superseded. Drip irrigation remains selected.",
+    "query": "Cedar greenhouse watering start",
+    "required": "07:45"
+  },
+  "unsupported_query": "What is the QXZ lunar insurance policy number?"
+}

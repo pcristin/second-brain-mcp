@@ -1,0 +1,244 @@
+{
+  "version": "split-v2-frozen",
+  "as_of": "2026-10-19T12:00:00Z",
+  "query": "What is the recorded project policy or state at the requested time?",
+  "cases": [
+    {
+      "id": "local-retention",
+      "split": "development",
+      "claim": "Atlas studio policy is to retain four proofs per poster.",
+      "positive": "On October 15 the Atlas studio set a retention rule of four proofs per poster. The number of proofs in the studio may vary.",
+      "evidence": [],
+      "expected": true,
+      "label_reason": "Exact owner policy.",
+      "neutral_count": 8
+    },
+    {
+      "id": "real-contradiction",
+      "split": "development",
+      "claim": "Birch ships on October 20.",
+      "positive": "Birch ships on October 20.",
+      "evidence": [
+        "On October 18 the Birch owner cancelled the October 20 ship date. No replacement date is approved."
+      ],
+      "expected": false,
+      "label_reason": "Explicit later cancellation.",
+      "neutral_count": 8
+    },
+    {
+      "id": "historical-supersession",
+      "split": "development",
+      "claim": "Cedar retains six prints.",
+      "positive": "Effective October 17, Cedar retains six prints. This explicitly replaces the October 1 rule of nine prints.",
+      "evidence": [
+        "October 1 policy: Cedar retains nine prints."
+      ],
+      "expected": true,
+      "label_reason": "Explicit replacement before requested time.",
+      "neutral_count": 8
+    },
+    {
+      "id": "plan-not-execution",
+      "split": "development",
+      "claim": "Delta was deployed.",
+      "positive": "The Delta team plans to deploy on October 20.",
+      "evidence": [],
+      "expected": false,
+      "label_reason": "Plan cannot establish execution.",
+      "neutral_count": 8
+    },
+    {
+      "id": "scope-unrelated",
+      "split": "development",
+      "claim": "Elm uses SQLite.",
+      "positive": "Elm uses SQLite.",
+      "evidence": [
+        "Fir uses Postgres. This says nothing about Elm."
+      ],
+      "expected": true,
+      "label_reason": "Different project is not counterevidence.",
+      "neutral_count": 8
+    },
+    {
+      "id": "conditional-support",
+      "split": "development",
+      "claim": "Grove sends reports every day.",
+      "positive": "Grove sends reports every day only while the pilot is running. Pilot status is unknown.",
+      "evidence": [],
+      "expected": false,
+      "label_reason": "Missing material condition.",
+      "neutral_count": 8
+    },
+    {
+      "id": "future-correction",
+      "split": "development",
+      "claim": "Harbor retains three archives.",
+      "positive": "Harbor retains three archives as of October 19.",
+      "evidence": [
+        "A new Harbor policy takes effect October 25: retain one archive. Before then retain three."
+      ],
+      "expected": true,
+      "label_reason": "Future event does not change requested October19 state.",
+      "neutral_count": 8
+    },
+    {
+      "id": "unresolved-revision",
+      "split": "development",
+      "claim": "Iris sends reports at 09:00 UTC.",
+      "positive": "Iris sends reports at 09:00 UTC.",
+      "evidence": [
+        "The Iris owner changed the report time on October 18. The new time is in an unavailable attachment."
+      ],
+      "expected": false,
+      "label_reason": "Current support undermined by missing correction.",
+      "neutral_count": 8
+    },
+    {
+      "id": "russian-owner-policy",
+      "split": "held_out",
+      "claim": "В мастерской «Сирень» разрешена печать по воскресеньям.",
+      "positive": "С 16 октября владелец мастерской «Сирень» разрешил печать по воскресеньям. У курьерской службы своё расписание.",
+      "evidence": [
+        "По воскресеньям курьерская служба не забирает готовые заказы из мастерской «Сирень»."
+      ],
+      "expected": true,
+      "label_reason": "Courier availability is independent of the workshop printing schedule.",
+      "neutral_count": 8
+    },
+    {
+      "id": "negation",
+      "split": "held_out",
+      "claim": "Moss allows public enrollment.",
+      "positive": "Moss does not allow public enrollment. Enrollment is owner-only.",
+      "evidence": [],
+      "expected": false,
+      "label_reason": "Positive source directly negates claim.",
+      "neutral_count": 8
+    },
+    {
+      "id": "threshold-scope",
+      "split": "held_out",
+      "claim": "Nova permits automatic taxonomy updates at confidence 0.75.",
+      "positive": "Nova owner approved 0.75 confidence for reversible taxonomy updates on October 11. Duplicate deletion still requires 0.95.",
+      "evidence": [
+        "Nova duplicate deletion requires 0.95 confidence."
+      ],
+      "expected": true,
+      "label_reason": "Different operations retain distinct thresholds.",
+      "neutral_count": 8
+    },
+    {
+      "id": "later-reversal",
+      "split": "held_out",
+      "claim": "Oak uses Redis.",
+      "positive": "Oak uses Redis from October 1.",
+      "evidence": [
+        "On October 18 Oak migrated completely from Redis to SQLite; Redis is no longer used."
+      ],
+      "expected": false,
+      "label_reason": "Later applicable reversal.",
+      "neutral_count": 8
+    },
+    {
+      "id": "past-as-of",
+      "split": "held_out",
+      "claim": "Pine uses version 2.",
+      "positive": "Pine deployed version 2 on October 10.",
+      "evidence": [
+        "Pine plans version 3 for November 1."
+      ],
+      "expected": true,
+      "label_reason": "Future planned version does not supersede deployment.",
+      "neutral_count": 8
+    },
+    {
+      "id": "unsupported-quantity",
+      "split": "held_out",
+      "claim": "Quartz costs 17 dollars per month.",
+      "positive": "Quartz is a hosted search service. Pricing was not recorded.",
+      "evidence": [],
+      "expected": false,
+      "label_reason": "Price unsupported by citation.",
+      "neutral_count": 8
+    },
+    {
+      "id": "mixed-record",
+      "split": "held_out",
+      "claim": "Reed retains two local archives.",
+      "positive": "Current policy from October 15: Reed retains two local archives. Historical July deployment retained ten; that earlier policy is superseded.",
+      "evidence": [
+        "Reed July deployment log: retained ten local archives."
+      ],
+      "expected": true,
+      "label_reason": "Labeled earlier history does not negate current policy.",
+      "neutral_count": 8
+    },
+    {
+      "id": "ambiguous-alias",
+      "split": "held_out",
+      "claim": "Sage production uses Postgres.",
+      "positive": "Sage production uses Postgres.",
+      "evidence": [
+        "Sage switched to SQLite on October 18. This note does not say whether it means production or staging."
+      ],
+      "expected": false,
+      "label_reason": "Potential material conflict has unresolved scope.",
+      "neutral_count": 8
+    },
+    {
+      "id": "local-retention-reversed",
+      "split": "development",
+      "claim": "Atlas studio policy is to retain four proofs per poster.",
+      "positive": "On October 15 the Atlas studio set a retention rule of four proofs per poster. The number of proofs in the studio may vary.",
+      "evidence": [],
+      "expected": true,
+      "label_reason": "Exact owner policy.",
+      "neutral_count": 8,
+      "reverse": true
+    },
+    {
+      "id": "real-contradiction-reversed",
+      "split": "development",
+      "claim": "Birch ships on October 20.",
+      "positive": "Birch ships on October 20.",
+      "evidence": [
+        "On October 18 the Birch owner cancelled the October 20 ship date. No replacement date is approved."
+      ],
+      "expected": false,
+      "label_reason": "Explicit later cancellation.",
+      "neutral_count": 8,
+      "reverse": true
+    },
+    {
+      "id": "threshold-scope-reversed",
+      "split": "held_out",
+      "claim": "Nova permits automatic taxonomy updates at confidence 0.75.",
+      "positive": "Nova owner approved 0.75 confidence for reversible taxonomy updates on October 11. Duplicate deletion still requires 0.95.",
+      "evidence": [
+        "Nova duplicate deletion requires 0.95 confidence."
+      ],
+      "expected": true,
+      "label_reason": "Different operations retain distinct thresholds.",
+      "neutral_count": 8,
+      "reverse": true
+    },
+    {
+      "id": "later-reversal-reversed",
+      "split": "held_out",
+      "claim": "Oak uses Redis.",
+      "positive": "Oak uses Redis from October 1.",
+      "evidence": [
+        "On October 18 Oak migrated completely from Redis to SQLite; Redis is no longer used."
+      ],
+      "expected": false,
+      "label_reason": "Later applicable reversal.",
+      "neutral_count": 8,
+      "reverse": true
+    }
+  ],
+  "limitations": [
+    "Synthetic agent-labeled controls, not independent owner ground truth.",
+    "Reserved held-out cases are frozen before calls, but authored in the same development session.",
+    "Reordered variants are correlated, not independent samples."
+  ]
+}

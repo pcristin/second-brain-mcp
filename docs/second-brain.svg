@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 248" width="1080" height="248" role="img" aria-labelledby="title desc">
+  <title id="title">Second Brain</title>
+  <desc id="desc">A Markdown memory server for MCP clients. Three stacked pages connect to a small graph.</desc>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".35">
+      <stop stop-color="#10192c"/><stop offset="1" stop-color="#142943"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#dbfff2"/><stop offset="1" stop-color="#7ce3d1"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.15" fill="#98cedd" opacity=".27"/>
+    </pattern>
+  </defs>
+  <rect width="1080" height="248" rx="22" fill="url(#ink)"/>
+  <path d="M586 0h472q22 0 22 22v204q0 22-22 22H586Z" fill="url(#dots)"/>
+  <g fill="#8af0da" font-family="ui-monospace,Consolas,monospace" font-size="15" font-weight="bold" letter-spacing="3">
+    <path d="M52 52h15m7 0h6" fill="none" stroke="#8af0da" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="94" y="57">MARKDOWN  /  GIT  /  MCP</text>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
+    <text x="46" y="143" fill="#f5f9ff" font-size="83" font-weight="700" letter-spacing="-4">Second Brain</text>
+    <text x="52" y="195" fill="#c3d4eb" font-size="24">Shared memory for your AI assistants.</text>
+  </g>
+  <g fill="none" stroke="#82b6e9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M622 126h79l52-29h30M671 193h53l45-26M869 103l71-42h65M885 120h88l54 32M866 162l52 31h51"/>
+    <path d="M648 62h54l50 29M920 194v-36l55-33" stroke-dasharray="4 7" opacity=".65"/>
+    <g fill="#152944">
+      <circle cx="648" cy="62" r="6"/><circle cx="671" cy="193" r="7"/>
+      <circle cx="1005" cy="61" r="6"/><circle cx="1027" cy="152" r="6"/>
+      <circle cx="973" cy="120" r="7"/><circle cx="702" cy="126" r="6"/>
+    </g>
+    <g stroke="#ffcc83" fill="#ffcc83">
+      <circle cx="622" cy="126" r="5"/><circle cx="969" cy="193" r="7"/>
+    </g>
+    <g stroke-width="2">
+      <path d="M724 156q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="#203c62" stroke="#7a9fe6"/>
+      <path d="M724 126q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="#256471" stroke="#76d4cc"/>
+      <path d="M724 96q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="url(#paper)" stroke="#c3fff2"/>
+    </g>
+    <g stroke="#174956" stroke-width="4">
+      <path d="M775 91l38-21q15-9 33 1l44 24-37 21M795 102l40-22 35 19M815 113l55-31"/>
+      <g fill="#ffcf84"><circle cx="775" cy="91" r="6"/><circle cx="890" cy="95" r="6"/><circle cx="815" cy="113" r="6"/></g>
+    </g>
+  </g>
+</svg>
