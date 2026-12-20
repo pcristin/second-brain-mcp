@@ -95,11 +95,12 @@ class HealthProviderServiceTests(unittest.TestCase):
         self.assertIsNotNone(importlib.util.find_spec('second_brain_mcp.health_context'))
         from second_brain_mcp.health_context import HealthReportContext
         from second_brain_mcp.health_report import health_status
+        from second_brain_mcp.slo_policy import evaluate_metrics, load_policy
         embedding = dict(model='fixture', dimensions=2, lineage={}, cache_entries=1,
             incompatible_cache_entries=0, chunk_count=1, matching_embeddings=1,
             pending_embeddings=0, missing_config=[], auto_reindex={}, embedding_queue={})
         metrics = {k: {} for k in ['http_requests','tool_calls','embedding_reindexes','eval_runs','jev']}
-        metrics['slo'] = {'status': 'healthy'}
+        metrics['slo'] = evaluate_metrics(load_policy(), metrics)
         context = HealthReportContext(
             write_enabled=False, provider_enabled=False,
             triage=lambda: {'ok': True, 'reasons': []}, embedding=lambda: embedding,
@@ -110,6 +111,14 @@ class HealthProviderServiceTests(unittest.TestCase):
             recent_errors=lambda values: [], capabilities=lambda: {'fixture': True})
         result = health_status(context)
         self.assertTrue(result['ok'])
+        self.assertEqual(result['status'], 'healthy')
+        self.assertEqual(result['reasons'], [])
+        self.assertFalse(result['attention']['action_required'])
+        self.assertEqual(result['attention']['guidance'], [])
+        slo = result['reliability']['slo']
+        self.assertEqual(slo['status'], 'insufficient_data')
+        self.assertEqual(slo['checks']['recall.fast.p95_ms']['samples'], 0)
+        self.assertGreater(slo['checks']['recall.fast.p95_ms']['required_samples'], 0)
         self.assertEqual(result['memory_intelligence']['expiry_candidate_count'], 1)
         self.assertEqual(result['capabilities'], {'fixture': True})
         degraded = health_status(replace(context, retrieval=lambda: {'available': False, 'fresh': False}))

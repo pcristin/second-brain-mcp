@@ -70,6 +70,15 @@ ID displayed in your own waiting browser tab with `approve REQUEST_ID`.
 Approval closes enrollment. Use `close-enrollment` if you cancel. Never
 share a callback URL or retry an old refresh token by hand.
 
+## Health on a low-traffic server
+
+`health_status` can report a healthy service while `reliability.slo.status`
+is `insufficient_data`. A personal server or new release may have too few
+requests to judge latency or success rates. Each entry in
+`reliability.slo.checks` shows `samples` and `required_samples`. Leave the
+server running normally while it collects evidence. A measured failure
+still degrades health even when other checks need more samples.
+
 ## Standard backups and safe restores
 
 Use a private archive directory. A standard backup includes wiki pages,

@@ -205,12 +205,24 @@ class HealthPolicyTests(unittest.TestCase):
         self.assertIn("connector_unavailable", result["reasons"])
         self.assertIn("slo_failing", result["reasons"])
 
-    def test_insufficient_slo_data_is_reported_as_degraded(self):
+    def test_low_traffic_alone_is_not_degradation(self):
         result = classify(slo_status="insufficient_data")
 
-        self.assertEqual(result["status"], "degraded")
+        self.assertEqual(result["status"], "healthy")
         self.assertTrue(result["available"])
-        self.assertIn("slo_insufficient_data", result["reasons"])
+        self.assertEqual(result["reasons"], [])
+
+    def test_low_traffic_does_not_mask_a_real_fault(self):
+        result = classify(slo_status="insufficient_data", retrieval_fresh=False)
+        self.assertEqual(result["status"], "degraded")
+        self.assertEqual(result["reasons"], ["retrieval_stale"])
+
+    def test_failed_or_unrecognized_slo_still_degrades_health(self):
+        for state, reason in (("failing", "slo_failing"), ("unknown", "slo_status_unknown")):
+            with self.subTest(state=state):
+                result = classify(slo_status=state)
+                self.assertEqual(result["status"], "degraded")
+                self.assertEqual(result["reasons"], [reason])
 
 
 class ReleaseIdentityTests(unittest.TestCase):

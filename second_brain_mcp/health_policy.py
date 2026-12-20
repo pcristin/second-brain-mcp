@@ -140,11 +140,11 @@ def classify_health(
     if not connector_ok:
         reasons.append("connector_unavailable")
 
+    # Low traffic is expected on personal servers. Sample counts and unmet
+    # minimums stay visible under reliability.slo until a check can be scored.
     if slo_status == "failing":
         reasons.append("slo_failing")
-    elif slo_status == "insufficient_data":
-        reasons.append("slo_insufficient_data")
-    elif slo_status != "passing":
+    elif slo_status not in ("passing", "insufficient_data"):
         reasons.append("slo_status_unknown")
 
     return {
