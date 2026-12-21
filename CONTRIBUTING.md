@@ -15,6 +15,25 @@ into the relevant module.
 | Page metadata and indexing | [schema.md](schema.md) |
 | Synthetic evaluation cases | [tests/evals](tests/evals/) |
 
+## Propose a change
+
+All changes to `main` go through a pull request, including changes from
+maintainers. Fork the repository if you need a place to push your branch.
+Start from the latest upstream `main` and keep each branch focused on one
+change.
+
+1. Create a topic branch, for example `git switch -c fix/recall-timeout`.
+2. Make the change and run the relevant tests below. Include a synthetic
+   example that someone else can reproduce.
+3. Review the diff and commit history for private data, then push the
+   topic branch to your fork or the project repository.
+4. Open a pull request targeting `main`. Explain the problem, the expected
+   behavior and how you tested it. Link a related issue if one exists.
+
+Both **Gitleaks** and **Release checks** must pass before merging. If
+`main` advances, update your branch and let CI check the new result.
+Make review changes on the same branch so the discussion stays together.
+
 ## Test a change
 
 Use Python 3.12, Git and uv. Work in a fresh clone without credentials or
