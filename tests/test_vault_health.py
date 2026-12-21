@@ -25,7 +25,7 @@ class VaultHealthTests(VaultTestCase):
         save_tool = next(tool for tool in tool_definitions(write_enabled=True) if tool["name"] == "save_memory")
         self.assertTrue(search_tool["annotations"]["readOnlyHint"])
         self.assertFalse(save_tool["annotations"]["readOnlyHint"])
-        self.assertTrue(save_tool["annotations"]["destructiveHint"])
+        self.assertFalse(save_tool["annotations"]["destructiveHint"])
         self.assertIn("outputSchema", search_tool)
         capture_tool = next(
             tool

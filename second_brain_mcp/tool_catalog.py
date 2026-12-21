@@ -305,7 +305,7 @@ def _catalog_definitions(write_enabled: bool = False, openai_enabled: bool = Fal
                         "additionalProperties": False,
                     },
                     "outputSchema": output_schema_for("save_memory"),
-                    "annotations": _tool_annotations(read_only=False, destructive=True),
+                    "annotations": _tool_annotations(read_only=False, destructive=False),
                 },
                 {
                     "name": "ingest_source",

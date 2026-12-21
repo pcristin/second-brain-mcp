@@ -70,6 +70,18 @@ ID displayed in your own waiting browser tab with `approve REQUEST_ID`.
 Approval closes enrollment. Use `close-enrollment` if you cancel. Never
 share a callback URL or retry an old refresh token by hand.
 
+### When reads work but saving asks for approval
+
+OAuth connects a client. The client can still ask for permission before
+calling a tool. With writes enabled, `save_memory` advertises an additive
+write. It creates a page or reports an existing duplicate. Replacing an
+existing page with `update_memory` remains a destructive write.
+
+If a client caches tool definitions, refresh its tool list after an upgrade.
+An approval alone cannot confirm that a note was saved. Check the returned
+path and commit receipt, then use `read_page` to verify the content. If the
+receipt is missing, search for the note before trying again.
+
 ## Health on a low-traffic server
 
 `health_status` can report a healthy service while `reliability.slo.status`
