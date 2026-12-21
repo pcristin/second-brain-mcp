@@ -11,7 +11,7 @@ from scripts.pr_guidance import suggestions
 
 
 COMPLETE = """## What changes and why
-Returning the existing receipt prevents a duplicate note on retry.
+Returning the existing fixture-marker receipt prevents a duplicate note on retry.
 ## How to verify
 Save the same synthetic note twice. Expect one page and one commit.
 ## Privacy and compatibility
@@ -51,6 +51,14 @@ TBD
         result = suggestions(COMPLETE.replace("[X]", "[ ]"))
         self.assertEqual(len(result), 1)
         self.assertIn("checklist", result[0])
+
+    def test_verification_can_be_a_checklist_or_inline_command(self):
+        example = "Save the same synthetic note twice. Expect one page and one commit."
+        for line in ("- [x] Saved twice and verified a single page.",
+                     "```python3 -m unittest``` passed."):
+            with self.subTest(line=line):
+                self.assertEqual(suggestions(COMPLETE.replace(example, line)), [])
+        self.assertEqual(len(suggestions(COMPLETE.replace(example, "- [x] TBD"))), 1)
 
     def test_action_is_advisory_and_only_emits_fixed_feedback(self):
         script = Path(__file__).resolve().parents[1] / "scripts" / "pr_guidance.py"

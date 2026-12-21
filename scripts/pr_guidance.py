@@ -27,8 +27,10 @@ def suggestions(body: str | None) -> list[str]:
                 fence = ""
             continue
         if opening := re.match(r"^`{3,}|^~{3,}", line):
-            fence = opening.group()
-            continue
+            # A backtick in the info string rules out a backtick fence.
+            if line.startswith("~") or "`" not in line[opening.end():]:
+                fence = opening.group()
+                continue
         if heading := re.match(r"^#{1,2}\s+(.+)", line):
             section = heading[1].rstrip("# ").casefold()
             continue
@@ -38,7 +40,8 @@ def suggestions(body: str | None) -> list[str]:
                     unchecked = True
                 else:
                     checked += 1
-            continue
+                continue
+            line = line[checkbox.end():]
         if re.search(r"\w", line) and line.casefold().strip(" .:-") not in {"tbd", "todo", "tba"}:
             answered.add(section)
 
