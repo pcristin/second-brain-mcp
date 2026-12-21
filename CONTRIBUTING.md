@@ -34,6 +34,14 @@ Both **Gitleaks** and **Release checks** must pass before merging. If
 `main` advances, update your branch and let CI check the new result.
 Make review changes on the same branch so the discussion stays together.
 
+### Example of a focused fix
+
+A client loses its connection after a successful save and retries the
+request. The user expects a single note. To verify the fix, save the same
+synthetic decision twice in a disposable vault. Check that the second
+receipt identifies the original page and that the vault contains one
+decision. Leave changes to search ranking for a separate PR.
+
 ## Test a change
 
 Use Python 3.12, Git and uv. Work in a fresh clone without credentials or
