@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose one new capability and show how a user would know it works.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Use synthetic examples. Leave out real memories,
+        credentials, private URLs, host settings and raw logs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: User and problem
+      description: Who needs this, what are they trying to do, and where do they get stuck?
+      placeholder: I want to read a cited decision without opening an editor or starting an agent.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful change. Mention what can wait for a separate issue.
+      placeholder: Show one Markdown page in a local read-only view. Editing can wait.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance example
+      description: Give a starting condition, an action and an observable result.
+      placeholder: Open the "Moon garden markers" citation. The view shows the decision and its source path. The vault stays unchanged.
+    validations:
+      required: true
