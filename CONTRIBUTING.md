@@ -37,10 +37,22 @@ Make review changes on the same branch so the discussion stays together.
 ### Example of a focused fix
 
 A client loses its connection after a successful save and retries the
-request. The user expects a single note. To verify the fix, save the same
-synthetic decision twice in a disposable vault. Check that the second
-receipt identifies the original page and that the vault contains one
-decision. Leave changes to search ranking for a separate PR.
+request. The user expects a single note. In a new disposable Git vault
+with writes enabled, call `save_memory` twice in succession with these
+same arguments.
+
+```json
+{
+  "title": "Moon garden markers",
+  "page_type": "decision",
+  "content": "Use triangular markers for moonflowers."
+}
+```
+
+Check that the first receipt has `commit.committed=true`. The second
+should have `duplicate_of` equal to the first receipt's `path` and
+`commit.committed=false`. Verify that the vault has one decision page.
+Changes to search ranking belong in a separate PR.
 
 ## Test a change
 
