@@ -91,6 +91,21 @@ the disposable demo with `uv run --locked python scripts/setup_agent.py demo`.
 A separate job scans the checkout and full Git history with Gitleaks. Both
 jobs have read-only access and require no vault, provider keys or live service.
 
+## Issues and review
+
+Pick the issue form that fits the outcome you want. For a bug, include
+steps, expected behavior and the actual result. For a feature, show who
+needs it and give one example of success. For maintenance, define the
+boundary of the change and a repeatable check. A small, self-contained
+fix can go straight to a pull request without a linked issue.
+
+The **PR description** check looks for answers under **What changes and
+why**, **How to verify** and **Privacy and compatibility**, plus the two
+privacy checkboxes. Its suggestions appear in the Actions summary. Edit
+the description to rerun this check without pushing another commit. It
+is advisory. Reviewers assess the evidence and scope, including the
+[project review rules](AGENTS.md#code-review-rules).
+
 ## Before opening a pull request
 
 - Describe the behavior you changed and a small example that exercises it.

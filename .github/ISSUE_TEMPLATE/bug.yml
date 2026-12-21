@@ -1,0 +1,39 @@
+name: Bug report
+description: Show how to reproduce one unexpected result.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Use synthetic examples. Leave out real memories,
+        credentials, private URLs, host settings and raw logs.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Start with a disposable vault. If the problem is intermittent, describe the last steps you took and how often it happens.
+      placeholder: |
+        1. Save a decision called "Moon garden markers".
+        2. Restart the server in read-only mode.
+        3. Call recall_context with the decision title.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should the user see or be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Describe what happened instead. Include a short sanitized error message if useful.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Versions and connection
+      description: Include the release or commit, client, transport and operating system if known.
+      placeholder: Python 3.12, Linux, local MCP client over stdio
