@@ -9,6 +9,7 @@ import re
 
 
 _STYLE = {"`": "code", "*": "em", "_": "em", "**": "strong", "__": "strong"}
+_TOKEN = re.compile(r"\0([0-9]+)\0")
 # Each span excludes its own delimiter, even on long unmatched runs.
 _INLINE = re.compile(
     r"(`)[^`\n]+`"
@@ -27,7 +28,7 @@ def _inline(text: str) -> str:
     return _INLINE.sub(span, escape(text))
 
 
-def _blocks(content: str, title: str):
+def _blocks(content: str, title: str, labels=()):
     lines = iter(content.splitlines())
     first = True
     for raw in lines:
@@ -37,9 +38,13 @@ def _blocks(content: str, title: str):
             continue
 
         heading = re.fullmatch(r"(#{1,6})[ \t]+(.+)", line)
-        if first and heading and heading[1] == "#" and heading[2] == title:
-            first = False
-            continue
+        if first and heading and heading[1] == "#":
+            initial = heading[2]
+            if labels:
+                initial = _TOKEN.sub(lambda item: labels[int(item[1])][0], initial)
+            if initial == title:
+                first = False
+                continue
         first = False
 
         if fence := re.match(r"`{3,}|~{3,}", line):
@@ -69,16 +74,17 @@ def render_markdown(content: str, *, title: str, links=()) -> str:
     """Render the note body, leaving the main heading to the page template."""
     # Keep verified mentions separate from Markdown. Even a title containing
     # formatting or a token-like sequence is displayed as plain text.
+    labels = []
     if links:
-        chunks, labels, cursor = [], [], 0
+        chunks, cursor = [], 0
         content = content.replace("\0", "�")
         for i, (start, end, url) in enumerate(links):
             chunks.extend((content[cursor:start], f"\0{i}\0"))
-            labels.append((escape(content[start:end]), escape(url)))
+            labels.append((content[start:end], url))
             cursor = end
         content = "".join(chunks) + content[cursor:]
     parts = []
-    for tag, group in groupby(_blocks(content, title), key=lambda item: item[0]):
+    for tag, group in groupby(_blocks(content, title, labels), key=lambda item: item[0]):
         lines = (text for _, text in group)
         if tag in {"ul", "ol"}:
             items = "".join(f"<li>{_inline(line)}</li>" for line in lines)
@@ -96,12 +102,10 @@ def render_markdown(content: str, *, title: str, links=()) -> str:
     if not links:
         return html
 
-    token = re.compile(r"\0([0-9]+)\0")
-
     def insert(match):
         if match[1] is None:
-            return token.sub(lambda item: labels[int(item[1])][0], match[0])
+            return _TOKEN.sub(lambda item: escape(labels[int(item[1])][0]), match[0])
         label, url = labels[int(match[1])]
-        return f'<a href="{url}">{label}</a>'
+        return f'<a href="{escape(url)}">{escape(label)}</a>'
 
-    return re.sub(r"<code>.*?</code>|" + token.pattern, insert, html, flags=re.DOTALL)
+    return re.sub(r"<code>.*?</code>|" + _TOKEN.pattern, insert, html, flags=re.DOTALL)

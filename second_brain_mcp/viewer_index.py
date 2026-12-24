@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
-import re
 
+from .viewer_markdown import _blocks
 from .wiki_reader import _open_page, _plain, _project, _snapshot, _targets
 
 
@@ -13,10 +13,8 @@ _EXCERPT = 180
 
 def _body(source, pages, targets):
     content = _project(source, pages, targets, browse=True).content
-    heading, _, rest = content.lstrip().partition("\n")
-    if heading.rstrip() == "# " + source.reference["title"]:
-        content = rest
-    return _plain(re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*+])[ \t]+", "", content))
+    blocks = _blocks(content, source.reference["title"])
+    return _plain(" ".join(text for _, text in blocks))
 
 
 def _snippet(body: str, term: str) -> str:

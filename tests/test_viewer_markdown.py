@@ -33,8 +33,16 @@ class ViewerMarkdownTests(unittest.TestCase):
         fragment = Fragment(html)
         self.assertEqual(fragment.attributes, [("href", "/viewer/?v=1")])
         self.assertNotIn("img", fragment.tags)
-        self.assertIn("**North** &lt;img&gt; &amp; map</a>", html)
+        escaped = "**North** &lt;img&gt; &amp; map"
+        self.assertIn(f'See <a href="/viewer/?v=1">{escaped}</a> and <code>{escaped}</code>.', html)
+        self.assertIn(f"<pre><code>{escaped}</code></pre>", html)
         self.assertNotIn("\0", html)
+
+    def test_verified_mention_in_initial_heading_is_compared_as_text(self):
+        text = "\n# North & South\n\n# North & South"
+        links = [(i, i + 5, "/viewer/?v=1") for i in (text.index("North"), text.rindex("North"))]
+        result = render_markdown(text, title="North & South", links=links)
+        self.assertEqual(result, '<h2><a href="/viewer/?v=1">North</a> &amp; South</h2>')
 
     def test_only_the_matching_initial_title_is_omitted(self):
         content = " \n\n# Moon garden\n\nBy touch\nafter dark.\n\n# Moon garden"

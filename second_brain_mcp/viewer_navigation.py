@@ -43,7 +43,7 @@ class Navigation:
     def _remember(self, cache, value, limit):
         key = secrets.token_hex(16)
         cache[key] = value
-        if len(cache) > limit:
+        while len(cache) > limit:
             cache.popitem(last=False)
         return self._url(key)
 
@@ -64,17 +64,20 @@ class Navigation:
             if origin:
                 self._views.move_to_end(origin)
 
+            issued = 0
+
             def link(ref):
+                nonlocal issued
+                issued += 1
                 focus = pin.focus if pin else ref["path"]
                 target = _Pin(ref["path"], ref["content_sha256"], origin, focus)
-                return self._remember(self._pins, target, 4096)
+                # A single page can have thousands of backlinks. Its first
+                # target must still work when its final one has been emitted.
+                return self._remember(self._pins, target, max(4096, issued + 1))
 
             if pin:
                 self._pins.move_to_end(key)
-                view.focus = pin.focus
-                # Browser Back uses the original view. The explicit return
-                # link remembers this tab's selection even after other opens.
-                back = self._remember(self._views, replace(view), 128)
+                back = self._remember(self._views, replace(view, focus=pin.focus), 128)
                 return self._open(pin, link, back)
             return self._results(view, link)
 

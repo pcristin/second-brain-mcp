@@ -1,5 +1,6 @@
 """Exercise session-bound wiki navigation over a disposable Unix socket."""
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 from http.client import HTTPResponse
 from io import StringIO
 import re
@@ -109,6 +110,42 @@ class BrowseViewerTests(unittest.TestCase):
             self.assertIn("Night trellis", self.exchange(results))
         self.assertFalse(logs.getvalue())
 
+    def test_verified_links_backlinks_and_only_visible_choices_open_their_own_citations(self):
+        source = self.site.page
+        note = source.read_text()
+        source.write_text(note + "See [[lantern|AliasCanary]], [[Map]] and [[hidden]].")
+        for name, title, body in (
+            ("lantern", "Lantern", "Turn the handle."),
+            ("trail", "Trail", "Walk to [[trellis]]."),
+            ("north", "Map", "North entrance."),
+            ("south", "Map", "South entrance."),
+            ("private", "Map", "HiddenCanary"),
+        ):
+            text = note.replace("Night trellis", title).replace("Identify by touch.", body)
+            if name == "private":
+                text = text.replace("personal", "sensitive")
+            source.with_name(name + ".md").write_text(text)
+        self.start()
+        _, link = self.filtered()
+        html = self.exchange(link)
+        self.assertNotIn("AliasCanary", html)
+        self.assertNotIn("private.md", html)
+        self.assertIn("Unavailable link", html)
+        self.assertIn('<a href="#choices-0">Map (2 matches)</a>', html)
+        self.assertIn('id="choices-0"', html)
+        groups = dict(re.findall(r'<section class="related (\w+)"[^>]*>(.*?)</section>', html, re.S))
+        for group, names in (("links", ["lantern"]), ("backlinks", ["trail"]), ("choices", ["north", "south"])):
+            urls = re.findall(r'<a href="([^"]+)"', groups[group])
+            self.assertEqual(len(urls), len(names))
+            for name, url in zip(names, urls):
+                self.assert_view(url)
+                target = source.with_name(name + ".md")
+                opened = self.exchange(url)
+                self.assertIn(f"<code>wiki/decisions/{name}.md</code>", opened)
+                self.assertIn(hashlib.sha256(target.read_bytes()).hexdigest(), opened)
+                if name == "lantern":
+                    self.assertIn(f'<a href="{url}">Lantern</a>', html)
+
     def test_explicit_back_links_remember_each_tabs_selection(self):
         self.start()
         html = self.exchange()
@@ -118,6 +155,31 @@ class BrowseViewerTests(unittest.TestCase):
         for tab, (_, title) in zip(tabs, entries):
             back, = re.findall(r'class="back" href="([^"]+)"', tab)
             self.assertIn(f' autofocus>{title}</a>', self.exchange(back))
+
+    def test_large_backlink_list_keeps_its_first_and_last_destinations(self):
+        self.start()
+        _, url = self.filtered()
+        index = ViewerIndex(self.site.reader.root, ("global", "garden"))
+        page = index.open_page(hosted.PATH, expected_content_sha256=self.site.digest)
+        links = index.search()["items"]
+        # Model a single very large response without creating thousands of files.
+        page["backlinks"] = [links[0], *(
+            dict(links[0], path=f"wiki/notes/{i}.md") for i in range(4096)
+        ), links[-1]]
+        with patch.object(ViewerIndex, "open_page", return_value=page):
+            html = self.exchange(url)
+        targets = re.findall(r'<li><a href="([^"]+)"><bdi>', html)
+        self.assertEqual(len(targets), 4098)
+        for i in (0, -1):
+            self.assertIn(links[i]["content_sha256"], self.exchange(targets[i]))
+
+    def test_highlight_uses_the_same_unicode_and_whitespace_rules_as_search(self):
+        page = self.site.page
+        page.write_text(page.read_text().replace("Night trellis", "Straße am See"))
+        self.start()
+        form = urlencode(dict(query="STRASSE  AM\u00a0SEE", scope="", kind=""))
+        location = self.exchange(SEARCH, body=form, status=303)
+        self.assertIn("<mark>Straße am See</mark>", self.exchange(location))
 
     def test_pasted_unicode_and_search_after_session_expiry(self):
         self.start()
@@ -183,8 +245,9 @@ class BrowseViewerTests(unittest.TestCase):
             return page
 
         with patch("time.monotonic", return_value=time.monotonic()) as clock:
-            with patch.object(ViewerIndex, "open_page", expire_after_read):
+            with patch.object(ViewerIndex, "open_page", autospec=True, side_effect=expire_after_read) as read:
                 self.site.request(link, cookie=self.cookie)
+                read.assert_called_once()
 
     def test_changed_hidden_or_removed_page_never_serves_stale_content(self):
         self.start()

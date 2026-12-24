@@ -1,9 +1,10 @@
-"""Server-rendered search results and wiki navigation, with no client scripts."""
+"""Server-rendered search results and wiki navigation."""
 from html import escape
 import re
 
 from .viewer_index import PAGE_SIZE
-from .viewer_page import _created, _icon, _layout, citation
+from .viewer_page import _FOCUS_TAG, _created, _icon, _layout, citation
+from .wiki_reader import _plain
 
 
 def _select(name, label, options, selected):
@@ -16,11 +17,23 @@ def _select(name, label, options, selected):
 
 
 def _highlight(text, query):
-    # Highlight plain matches before escaping, so a match can never split an HTML entity.
-    if not query:
+    text = _plain(text)
+    term = _plain(query).casefold()
+    if not term:
         return escape(text)
-    parts = re.split(f"({re.escape(query)})", text, flags=re.IGNORECASE)
-    return "".join(f"<mark>{escape(s)}</mark>" if i % 2 else escape(s) for i, s in enumerate(parts))
+    # One original letter may occupy multiple folded positions (ß → ss).
+    # Escape whole slices so matches never split an HTML entity.
+    offsets = [i for i, char in enumerate(text) for _ in char.casefold()]
+    parts, cursor = [], 0
+    for match in re.finditer(re.escape(term), text.casefold()):
+        start = max(cursor, offsets[match.start()])
+        end = offsets[match.end() - 1] + 1
+        if end > start:
+            parts.append(escape(text[cursor:start]))
+            parts.append(f"<mark>{escape(text[start:end])}</mark>")
+            cursor = end
+    parts.append(escape(text[cursor:]))
+    return "".join(parts)
 
 
 def _result(row, view, url):
@@ -71,7 +84,7 @@ def results(base, scopes, view, found, link, paginate):
             count = f'{start}–{start + len(found["items"]) - 1} of {count}'
         rows = "".join(_result(row, view, link(row)) for row in found["items"])
         body = f"""<div class="count"><strong>{count}</strong>{clear}</div>
-<ol class="results" start="{start}">{rows}</ol>"""
+<ol class="results" start="{start}">{rows}</ol>{_FOCUS_TAG}"""
         if pages > 1:
             prev = f'<a rel="prev" href="{paginate(page - 1)}">Previous</a>' if page > 1 else ""
             nxt = f'<a rel="next" href="{paginate(page + 1)}">Next</a>' if page < pages else ""
@@ -98,7 +111,9 @@ def browse_page(base, page, back, link):
             for ref in refs)
         return f'<section class="related {css}"{anchor}><h2>{label}</h2><ul>{entries}</ul></section>'
 
-    related = group("links", "Linked pages", page["links"])
+    # A reciprocal link already has a path and scope in the backlinks list.
+    incoming = {ref["path"] for ref in page["backlinks"]}
+    related = group("links", "Linked pages", [ref for ref in page["links"] if ref["path"] not in incoming])
     for i, choices in enumerate(page["choices"]):
         related += group("choices", "Choose a matching page", choices, f' id="choices-{i}" tabindex="-1"')
     related += group("backlinks", "Links to this page", page["backlinks"])

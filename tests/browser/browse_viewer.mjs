@@ -45,6 +45,7 @@ async function exercise(browser, { url, code, edit }) {
     }
   }
   await page.goto(url);
+  assert.equal(await page.locator("script").count(), 0);
   await page.locator("#code").fill(code);
   await page.locator('form button[type=submit]').click();
   await title("Search the wiki");
@@ -61,6 +62,29 @@ async function exercise(browser, { url, code, edit }) {
   } else {
     assert.equal(await results.count(), 6);
     await layouts("browse-index");
+    const other = await context.newPage();
+    other.setDefaultTimeout(5000);
+    await other.goto(page.url());
+    await results.nth(2).click();
+    await other.locator(".results h2 a").nth(4).click();
+    assert.equal(await page.locator("script").count(), 0);
+    await page.goBack();
+    await other.goBack();
+    assert.equal(await page.evaluate(() => history.state), 2);
+    assert.equal(await other.evaluate(() => history.state), 4);
+    assert.ok(await results.nth(2).evaluate(anchor => document.activeElement === anchor));
+    assert.ok(await other.locator(".results h2 a").nth(4).evaluate(anchor => document.activeElement === anchor));
+    await other.close();
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    await plain.addCookies(await context.cookies());
+    const fallback = await plain.newPage();
+    fallback.setDefaultTimeout(5000);
+    await fallback.goto(page.url());
+    const selected = fallback.locator(".results h2 a").nth(1);
+    await selected.click();
+    await fallback.getByRole("link", { name: "Back to results" }).click();
+    assert.ok(await selected.evaluate(anchor => document.activeElement === anchor));
+    await plain.close();
     // One click to the decision, a second to its evidence and a third to return.
     await result("Moon garden markers").click();
     await title("Moon garden markers");

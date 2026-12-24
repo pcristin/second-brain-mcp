@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 from .runtime_config import https_origin
 from .viewer_index import ViewerIndex
 from .viewer_navigation import Navigation
-from .viewer_page import CSP, citation, message, unlock
+from .viewer_page import citation, content_policy, message, unlock
 from .wiki_reader import WikiReader
 
 
@@ -124,7 +124,7 @@ class _BaseHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Connection", "close")
         self.send_header("Cache-Control", "no-store, private")
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", content_policy(html))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")

@@ -6,8 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from second_brain_mcp import wiki_reader
-from second_brain_mcp.viewer_index import PAGE_SIZE, ViewerIndex
+from second_brain_mcp import viewer_index, wiki_reader
+from second_brain_mcp.viewer_browse import _highlight
+from second_brain_mcp.viewer_index import ViewerIndex
 from second_brain_mcp.wiki_reader import WikiReader
 
 
@@ -66,20 +67,51 @@ class ViewerIndexTests(unittest.TestCase):
         self.assertEqual(self.index.search("ЛУННЫЙ САД")["total"], 2)
         self.assertEqual(self.index.search("private caption")["total"], 0)
 
+    def test_search_keeps_code_literals_and_drops_only_structural_markers(self):
+        self.write("code.md", "Reading", """## Steps
+1. Collect samples
+- Label plants
+> Take notes
+~~~text
+# Heading in code
+- Keep this bullet
+> Literal quote
+1. Numeric label
+~~~
+""")
+        row, = self.index.search("# Heading in code")["items"]
+        self.assertEqual(row["snippet"], "Steps Collect samples Label plants Take notes "
+                         "# Heading in code - Keep this bullet > Literal quote 1. Numeric label")
+        self.assertEqual(self.index.search("- keep this bullet")["total"], 1)
+        self.assertEqual(self.index.search("- label plants")["total"], 0)
+
+    def test_highlight_matches_normalized_search_and_escapes_the_original_letters(self):
+        self.write("street.md", "Straße am See", "Straße\u00a0am    See & <Cafe\u0301>")
+        query = " STRASSE   AM\u00a0SEE "
+        row, = self.index.search(query)["items"]
+        self.assertEqual(_highlight(row["title"], query), "<mark>Straße am See</mark>")
+        self.assertEqual(_highlight(row["snippet"], query),
+                         "<mark>Straße am See</mark> &amp; &lt;Café&gt;")
+        self.assertEqual(_highlight("ß <Café> & <CAFE\u0301>", "<cafe\u0301>"),
+                         "ß <mark>&lt;Café&gt;</mark> &amp; <mark>&lt;CAFÉ&gt;</mark>")
+        self.assertEqual(_highlight("ß", "s"), "<mark>ß</mark>")
+        self.assertEqual(_highlight("<link>", "  "), "&lt;link&gt;")
+
     def test_deterministic_pagination_rechecks_eligibility_and_clamps_after_removal(self):
         self.assertEqual(self.index.search(page=9),
                          {"items": [], "total": 0, "page": 1, "pages": 1, "types": [],
                           "revision": hashlib.sha256(b"").hexdigest()})
-        names = [f"{n:02}.md" for n in range(PAGE_SIZE * 2 + 1)]
+        names = [f"{n:02}.md" for n in range(13)]
         for name in reversed(names):
             self.write(name, "Same title")
-        rows, revisions = [], set()
+        rows, revisions, counts = [], set(), []
         for n in (1, 2, 3):
             result = self.index.search(page=n)
             self.assertEqual((result["page"], result["pages"], result["total"]), (n, 3, len(names)))
-            self.assertLessEqual(len(result["items"]), PAGE_SIZE)
+            counts.append(len(result["items"]))
             revisions.add(result["revision"])
             rows += [row["path"] for row in result["items"]]
+        self.assertEqual(counts, [6, 6, 1])
         self.assertEqual(rows, ["wiki/" + name for name in names])
         self.assertEqual(revisions, {hashlib.sha256("\0".join(rows).encode()).hexdigest()})
         self.write(names[-1], "Same title", "New body")
@@ -87,7 +119,7 @@ class ViewerIndexTests(unittest.TestCase):
         self.write(names[-1], "Hidden", privacy="sensitive")
         result = self.index.search(page=3)
         self.assertNotIn(result["revision"], revisions)
-        self.assertEqual((result["page"], result["pages"], result["total"]), (2, 2, 2 * PAGE_SIZE))
+        self.assertEqual((result["page"], result["pages"], result["total"]), (2, 2, 12))
         self.assertNotIn("Hidden", str(result))
 
     def test_unique_links_and_backlinks_across_scopes_keep_their_own_pins(self):
@@ -137,17 +169,19 @@ class ViewerIndexTests(unittest.TestCase):
 
     def test_changes_during_projection_cannot_escape_the_snapshot(self):
         pin = self.write("start.md", "Entry", "[[link]]")
-        for operation in (self.index.search, lambda: self.open("start.md", pin)):
+        project = wiki_reader._project
+        for module, operation in ((viewer_index, self.index.search),
+                                  (wiki_reader, lambda: self.open("start.md", pin))):
             self.write("link.md", "Reference", scope="global")
-            read = wiki_reader._read
 
-            def hide(*args):
-                page = read(*args)
-                if page and page.reference["path"] == "wiki/link.md":
+            def hide(source, *args, **kwargs):
+                projection = project(source, *args, **kwargs)
+                if source.reference["path"] == "wiki/start.md":
+                    self.assertIn("Reference", projection.content)
                     self.write("link.md", "No longer visible", privacy="sensitive")
-                return page
+                return projection
 
-            with patch.object(wiki_reader, "_read", hide), self.assertRaisesRegex(ValueError, "page_unavailable"):
+            with patch.object(module, "_project", hide), self.assertRaisesRegex(ValueError, "page_unavailable"):
                 operation()
 
     def test_canonically_equivalent_titles_require_a_choice(self):

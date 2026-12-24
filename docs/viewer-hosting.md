@@ -112,7 +112,8 @@ and replace its command with the following, choosing your exact scope names.
     command: ["--vault", "/vault", "--browse", "--scope", "global", "--scope", "garden"]
 ```
 
-With no scope arguments the viewer includes only `global`. Apply the change
+For `--vault`, omitting `--scope` includes only `global`. The disposable
+browse demo includes both `global` and `garden` automatically. Apply the change
 with `docker compose up -d --wait`. For an upgrade, recreate the proxy as
 well with `docker compose up -d --force-recreate --wait` to load the new
 Caddyfile. Bookmark `/viewer/` because result links expire with the session.
