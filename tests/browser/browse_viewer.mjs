@@ -46,7 +46,7 @@ async function exercise(browser, { url, code, edit }) {
     return route.continue();
   };
   await context.route("**/*", guard);
-  const title = async name => assert.equal(await page.locator("h1").innerText(), name);
+  const title = name => page.getByRole("heading", { name, level: 1, exact: true }).waitFor();
   const results = page.locator(".results h2 a");
   const mapTitles = ["Planting map", "Planting map"];
   const result = name => results.filter({ hasText: name });
@@ -135,9 +135,20 @@ async function exercise(browser, { url, code, edit }) {
       await toggle.click();
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
       await screenshot(tab, "browse-folders-mobile");
+      await tab.setViewportSize({ width: 390, height: 480 });
+      const tree = library.locator(".folders > ul");
+      const currentVisible = () => tree.evaluate(group => {
+        const row = group.querySelector("[aria-current]").getBoundingClientRect();
+        const box = group.getBoundingClientRect();
+        return row.top >= box.top && row.bottom <= box.bottom;
+      });
+      await tree.evaluate(group => { group.scrollTop = group.scrollHeight; });
+      assert.equal(await currentVisible(), false);
       await toggle.tap();
       assert.ok(await library.isHidden());
       await toggle.press("Enter");
+      assert.equal(await currentVisible(), true);
+      await tab.setViewportSize({ width: 390, height: 844 });
     } else {
       assert.ok(await toggle.isHidden());
     }

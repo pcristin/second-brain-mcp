@@ -26,9 +26,10 @@ function showNavigation(open) {
   toggle.setAttribute('aria-expanded', String(open));
   library.hidden = narrow.matches && !open;
   if (!library.hidden) library.querySelectorAll('nav > ul').forEach(group => {
-    const active = group.querySelector('[aria-current]');
-    if (active && active.getBoundingClientRect().bottom > group.getBoundingClientRect().bottom) {
-      group.scrollTop += active.getBoundingClientRect().top - group.getBoundingClientRect().top - 60;
+    const row = group.querySelector('[aria-current]')?.getBoundingClientRect();
+    const box = group.getBoundingClientRect();
+    if (row && (row.top < box.top || row.bottom > box.bottom)) {
+      group.scrollTop += row.top - box.top - Math.max(0, (box.height - row.height) / 2);
     }
   });
 }
