@@ -7,6 +7,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import socket
 import subprocess
 import sys
@@ -76,6 +77,11 @@ def browse(url, code, root, page, previous=None):
 
 
 def main():
+    browser = (os.environ.get("CHROME_PATH") or shutil.which("google-chrome")
+               or shutil.which("chromium") or shutil.which("chromium-browser"))
+    if not browser or not os.access(browser, os.X_OK):
+        raise SystemExit("Install Chrome or Chromium, or set CHROME_PATH to its executable.")
+    os.environ["CHROME_PATH"] = browser
     with TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         with viewer(root, "--demo") as (url, first):

@@ -73,12 +73,13 @@ node deploy/openclaw-native-drafts.test.mjs
 ```
 
 For changes to the wiki viewer, also run the browser test with Node.js,
-npm and Chrome or Chromium. Set `CHROME_PATH` to your browser executable.
-Only the test uses Playwright.
+npm and Chrome or Chromium. It looks for `google-chrome`, `chromium` or
+`chromium-browser` on your PATH. To use another location, set `CHROME_PATH`
+to the browser executable. Only the test uses Playwright.
 
 ```sh
 npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
-CHROME_PATH="$(command -v google-chrome)" python3 tests/browser/wiki_viewer.py
+python3 tests/browser/wiki_viewer.py
 ```
 
 This launches the demo and a temporary scoped citation, checks the source

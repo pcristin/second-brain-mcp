@@ -77,5 +77,4 @@ jobs:
       - name: Test the local viewer in Chrome
         run: |
           npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
-          export CHROME_PATH="$(command -v google-chrome)"
           python3 tests/browser/wiki_viewer.py
