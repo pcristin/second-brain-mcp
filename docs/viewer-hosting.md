@@ -118,9 +118,12 @@ browser security boundary. Prefer a dedicated hostname when possible.
 The example targets Linux with systemd, Python 3.12, nginx workers in group
 `www-data` and an existing certificate. From a trusted checkout, install a
 read-only copy of the application and create a separate, random viewer key.
-These first-install commands assume the target paths are unused.
+Start anywhere inside the Second Brain checkout. The first command switches
+to the repository root, including when you are in `deploy/viewer`. These
+first-install commands assume the target paths are unused.
 
 ```sh
+cd "$(git rev-parse --show-toplevel)"
 sudo install -d -m 0755 /opt/second-brain-viewer/current
 git archive HEAD scripts second_brain_mcp | sudo tar -x -C /opt/second-brain-viewer/current
 sudo install -d -m 0700 /etc/second-brain-viewer

@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import socket
 import ssl
 import subprocess
 import sys
@@ -22,12 +21,12 @@ sys.path.insert(0, str(ROOT))
 from scripts.view_wiki import demo
 
 
-def check_isolation(config, project, port):
+def check_isolation(config, project):
     services = config["services"]
-    ports = [(name, p.get("host_ip"), int(p["published"]), p["target"], p["protocol"])
+    ports = [(name, p.get("host_ip"), p.get("published"), p["target"], p["protocol"])
              for name, service in services.items() for p in service.get("ports", [])]
     if (config["name"] != project or set(services) != {"viewer", "proxy"}
-            or ports != [("proxy", "127.0.0.1", port, 443, "tcp")]
+            or ports != [("proxy", "127.0.0.1", None, 443, "tcp")]
             or set(config["networks"]) != {"default"} or services["viewer"].get("network_mode") != "none"):
         raise RuntimeError("Expected only the temporary loopback HTTPS endpoint")
     for service in services.values():
@@ -77,26 +76,38 @@ def main():
             return subprocess.run([*command, *args], cwd=root, env=env, check=True,
                                   stdout=subprocess.PIPE, text=True, timeout=timeout).stdout
 
-        with socket.socket() as reserve:
-            reserve.bind(("127.0.0.1", 0))
-            port = reserve.getsockname()[1]
-            origin = f"https://localhost:{port}"
-            override.write_text(f"""
+        # Docker allocates and holds the loopback port. Only the viewer needs
+        # to be reconfigured once we know the browser's exact HTTPS origin.
+        proxy_config = """
 services:
+  proxy:
+    ports: !override ["127.0.0.1::443"]
+"""
+        override.write_text(proxy_config)
+        check_isolation(json.loads(compose("config", "--format", "json")), project)
+        try:
+            compose("up", "--detach", "--wait", timeout=300)
+            endpoint = compose("port", "proxy", "443").strip()
+            match = re.fullmatch(r"127\.0\.0\.1:([0-9]+)", endpoint)
+            if not match or not 0 < int(match[1]) <= 65535:
+                raise RuntimeError("Expected a single allocated loopback HTTPS port")
+            port = int(match[1])
+            origin = f"https://localhost:{port}"
+
+            def start_viewer(selection=""):
+                override.write_text(proxy_config + f"""
   viewer:
     environment:
       VIEWER_ORIGIN: "{origin}"
-  proxy:
-    ports: !override ["127.0.0.1:{port}:443"]
-""")
-            check_isolation(json.loads(compose("config", "--format", "json")), project, port)
-        try:
-            compose("up", "--detach", timeout=300)
-            wait_for_gate(port)
+""" + selection)
+                check_isolation(json.loads(compose("config", "--format", "json")), project)
+                compose("up", "--detach", "--wait", "--no-deps", "viewer")
+                wait_for_gate(port)
 
             def read_key():
                 return compose("exec", "-T", "--user", "10001:10001", "viewer", "cat", "/state/viewer.key").strip()
 
+            start_viewer()
             key = read_key()
             if not re.fullmatch("[0-9a-f]{64}", key):
                 raise RuntimeError("Expected a generated viewer key")
@@ -114,7 +125,7 @@ services:
             page.chmod(0o644)
             digest = hashlib.sha256(page.read_bytes()).hexdigest()
             before = snapshot(sample)
-            override.write_text(override.read_text().replace("  proxy:", f"""
+            start_viewer(f"""
     command: ["--vault", "/vault", "--open", "{path}", "--sha256", "{digest}"]
     volumes:
       - type: bind
@@ -123,10 +134,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-  proxy:"""))
-            check_isolation(json.loads(compose("config", "--format", "json")), project, port)
-            compose("up", "--detach", "--wait")
-            wait_for_gate(port)
+""")
             # Check the effective mount in the running container, even when the
             # test user would also lack write access from Unix permissions.
             compose("exec", "-T", "--user", "10001:10001", "viewer", "python", "-I", "-c",
