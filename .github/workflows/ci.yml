@@ -78,3 +78,14 @@ jobs:
         run: |
           npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
           python3 tests/browser/wiki_viewer.py
+
+      - name: Test viewer sign-in through a disposable HTTPS proxy
+        run: |
+          if ! command -v nginx || ! command -v openssl; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx-light openssl
+          fi
+          python3 tests/browser/hosted_viewer.py
+
+      - name: Test a fresh Compose installation with local HTTPS
+        run: python3 tests/browser/compose_viewer.py

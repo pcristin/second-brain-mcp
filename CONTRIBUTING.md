@@ -85,6 +85,15 @@ python3 tests/browser/wiki_viewer.py
 This launches the demo and a temporary scoped citation, checks the source
 in the browser and verifies that restarting invalidates the old access code.
 
+The two hosted checks also use Chrome. The first needs nginx and OpenSSL.
+The second requires a local Docker Engine and Compose 2.24.4 or newer.
+Both use disposable certificates, a generated key and loopback HTTPS.
+
+```sh
+python3 tests/browser/hosted_viewer.py
+python3 tests/browser/compose_viewer.py
+```
+
 After committing, run the release checks. The verifier exports the selected
 commit into a temporary directory, installs the locked dependencies and runs
 the test suite and evaluations. Uncommitted changes are outside that export.

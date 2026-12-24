@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read one verified wiki citation in a browser on this computer."""
+"""Read one verified citation locally or behind a trusted HTTPS proxy."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.setup_agent import DECISION, TITLE
 from second_brain_mcp.wiki_reader import WikiReader
-from second_brain_mcp.wiki_viewer import ViewerServer
+from second_brain_mcp.wiki_viewer import HostedViewerServer, ViewerServer
 
 
 def demo(root):
@@ -56,12 +56,19 @@ def main():
     parser.add_argument("--open", metavar="PATH", help="Exact wiki path from a citation")
     parser.add_argument("--sha256", help="Expected content_sha256 from the citation")
     parser.add_argument("--scope", help="One exact scope (default global)")
+    hosted = parser.add_argument_group("HTTPS proxy", "Provide all three options for a hosted viewer.")
+    hosted.add_argument("--https-origin", help="Exact public HTTPS origin, without /viewer/")
+    hosted.add_argument("--socket", type=Path, help="Private Unix socket for the HTTPS proxy")
+    hosted.add_argument("--key-file", type=Path, help="Owner-only file containing the viewer key")
     args = parser.parse_args()
+    remote = (args.https_origin, args.socket, args.key_file)
+    if any(arg is not None for arg in remote) and not all(remote):
+        parser.error("Use --https-origin, --socket and --key-file together.")
     if args.demo and any(arg is not None for arg in (args.open, args.sha256, args.scope)):
         parser.error("Use --demo on its own.")
     if args.vault and not (args.open and args.sha256):
         parser.error("Use --vault with --open PATH and --sha256 DIGEST.")
-    if not sys.stderr.isatty():
+    if not args.https_origin and not sys.stderr.isatty():
         parser.error("Run in a private terminal to receive the access code.")
 
     signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -75,6 +82,12 @@ def main():
                 path, digest = args.open, args.sha256
             reader = WikiReader(root, scope="global" if args.scope is None else args.scope)
             reader.open_page(path, expected_content_sha256=digest)
+            if args.https_origin:
+                server = stack.enter_context(HostedViewerServer(
+                    reader, path, digest, origin=args.https_origin,
+                    socket_path=args.socket, key_file=args.key_file))
+                server.serve_forever()
+                return 0
             server = stack.enter_context(ViewerServer(reader, path, digest))
             print(f"Open {server.origin}/ in your browser.\nAccess code: {server.code}\n"
                   "Expires in 10 minutes. Press Ctrl+C to stop.", file=sys.stderr, flush=True)
@@ -84,12 +97,15 @@ def main():
     except KeyboardInterrupt:
         pass
     except ValueError as exc:
-        error = ("The page changed. Check the new digest." if str(exc) == "source_changed"
-                 else "Cannot verify the citation. Check the vault, scope, path and digest.")
+        error = "Cannot verify the citation. Check the vault, scope, path and digest."
+        if str(exc) == "source_changed":
+            error = "The page changed. Check the new digest."
+        elif args.https_origin:
+            error += " Also check the HTTPS origin, socket directory and viewer key."
         print(error, file=sys.stderr)
         return 1
     except OSError:
-        print("Cannot start the local viewer.", file=sys.stderr)
+        print("Cannot start the viewer. Check file and socket permissions.", file=sys.stderr)
         return 1
     return 0
 

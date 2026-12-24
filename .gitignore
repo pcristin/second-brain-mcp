@@ -10,6 +10,7 @@ backups/
 __pycache__/
 .pytest_cache/
 /tests/browser/node_modules/
+/deploy/viewer/compose.override.yaml
 .worktrees/
 .venv/
 .venv

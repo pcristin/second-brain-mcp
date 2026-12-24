@@ -1,0 +1,86 @@
+// Called only by hosted_viewer.py with a synthetic key over stdin.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require("playwright-core");
+
+async function exercise(browser, { url, key, previous, digest }) {
+  // The test certificate is self-signed and only the fixture URL is allowed.
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const allowed = new Set([
+    "GET " + url.slice(0, -1), "GET " + url, "POST " + url + "open", "POST " + url + "logout",
+  ]);
+  const permitted = request => allowed.has(request.method() + " " + request.url());
+  let unexpected = false;
+  context.on("request", request => { if (!permitted(request)) unexpected = true; });
+  await context.route("**/*", route => permitted(route.request()) ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const field = page.getByLabel("Viewer key");
+  const heading = page.getByRole("heading", { name: "Moon garden markers" });
+  const logout = page.getByRole("button", { name: "Sign out" });
+  async function gate() {
+    assert.equal(await field.getAttribute("type"), "password");
+    assert.ok(!(await page.content()).includes(digest));
+    assert.equal(await heading.count(), 0);
+  }
+  async function redirect(action) {
+    const [response] = await Promise.all([page.waitForNavigation(), action()]);
+    const post = await response.request().redirectedFrom().response();
+    assert.equal(post.status(), 303);
+    assert.equal(response.status(), 200);
+    assert.match(post.headers()["cache-control"], /no-store/);
+    assert.match(response.headers()["cache-control"], /no-store/);
+    assert.ok(page.url() === url && !(await page.content()).includes(key));
+  }
+
+  const initial = await page.goto(url.slice(0, -1));
+  assert.ok(page.url() === url && (await initial.securityDetails()).protocol.includes("TLS"));
+  await gate();
+  await field.fill(previous || "0".repeat(64));
+  const [wrong] = await Promise.all([page.waitForNavigation(), field.press("Enter")]);
+  assert.equal(wrong.status(), 403);
+  assert.ok(await page.getByRole("alert").isVisible());
+  await gate();
+  await field.fill(key);
+  await redirect(() => field.press("Enter"));
+  assert.ok(await heading.isVisible());
+  assert.match(await page.locator("blockquote").innerText(), /identify them by touch after dark/);
+  assert.equal(await page.locator("aside code").last().textContent(), digest);
+  assert.equal(await page.locator("a, script, [contenteditable], input:not([type=hidden])").count(), 0);
+  assert.equal(await page.locator("button").count(), 1);
+  const [cookie] = await context.cookies(url);
+  assert.equal(cookie.name, "__Secure-sb-viewer");
+  assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite === "Strict");
+  assert.equal(cookie.path, "/viewer/");
+  assert.equal((await context.cookies(new URL("/mcp", url).href)).length, 0);
+  await page.goto(url);
+  assert.ok(await heading.isVisible());
+  const foreign = { headers: { Origin: "https://example.invalid" }, maxRedirects: 0 };
+  assert.equal((await context.request.get(url, foreign)).status(), 403);
+  assert.equal((await context.request.post(url + "logout", foreign)).status(), 403);
+  assert.equal((await context.request.get(url + "?path=other")).status(), 404);
+  assert.equal((await context.request.post(url + "save", { maxRedirects: 0 })).status(), 404);
+  await redirect(() => logout.click());
+  assert.equal((await context.cookies(url)).length, 0);
+  await gate();
+  await context.addCookies([cookie]);
+  await page.goto(url);
+  await gate();
+  assert.equal(unexpected, false);
+}
+
+async function main() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8"));
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  try {
+    await exercise(browser, input);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => {
+  // Browser error messages can include form values and cookie contents.
+  console.error(error.name, error.stack.split("\n").find(line => line.includes("hosted_viewer.cjs:")));
+  process.exitCode = 1;
+});

@@ -82,6 +82,9 @@ wiki indexes, activity logs and generated navigation can name hidden pages.
 
 ## Open a citation in your browser
 
+Run this local mode on the computer with the browser. For a remote machine,
+follow [the authenticated HTTPS setup](viewer-hosting.md) instead.
+
 From the checkout on your own computer, run the following in a private
 terminal with Python 3.12 on a POSIX system. The demo creates a disposable
 wiki containing a single Moon Garden decision.

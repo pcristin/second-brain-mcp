@@ -1,0 +1,54 @@
+name: second-brain-viewer
+services:
+  viewer:
+    image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    pids_limit: 32
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    environment:
+      VIEWER_ORIGIN: https://${VIEWER_HOST:?Set VIEWER_HOST in deploy/viewer/.env}
+    volumes:
+      - ./start.py:/app/start.py:ro
+      - ../../scripts:/app/scripts:ro
+      - ../../second_brain_mcp:/app/second_brain_mcp:ro
+      - state:/state
+      - socket:/run/viewer
+    entrypoint: [python, -I, -B, -S, /app/start.py]
+    command: [--demo]
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import os, socket; os.setuid(10001); socket.socket(socket.AF_UNIX).connect('/run/viewer/viewer.sock')"]
+      interval: 15s
+      start_period: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      viewer:
+        condition: service_healthy
+    environment:
+      VIEWER_HOST: ${VIEWER_HOST:?Set VIEWER_HOST in deploy/viewer/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - socket:/run/viewer:ro
+      - certificates:/data
+      - config:/config
+
+volumes:
+  state:
+  socket:
+  certificates:
+  config:

@@ -21,7 +21,9 @@ def _icon(name):
     return f'<svg class="{name}" aria-hidden="true"><use href="#{name}"></use></svg>'
 
 
-def _layout(main, *, reading=False):
+def _layout(main, *, reading=False, sign_out=False):
+    logout = ('<form class="logout" method="post" action="/viewer/logout">'
+              '<button type="submit">Sign out</button></form>' if sign_out else "")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -35,37 +37,46 @@ def _layout(main, *, reading=False):
 <header><div class="wrap bar">
   <div class="brand">{_icon("pages")}Second Brain <span>Wiki reader</span></div>
   <div class="mode">{_icon("lock-keyhole")}Read only</div>
+  {logout}
 </div></header>
 <main>{main}</main>
 </body>
 </html>"""
 
 
-def message(title, text):
+def message(title, text, *, hosted=False):
     return _layout(f"""<section class="panel">
 <div class="cover">{_icon("network")}</div>
 <div class="prompt"><h1>{escape(title)}</h1><p>{escape(text)}</p></div>
-</section>""")
+</section>""", sign_out=hosted)
 
 
-def unlock(*, invalid=False):
-    error = ('<p id="code-error" role="alert">That code didn’t match. Check your terminal and try again.</p>'
-             if invalid else "")
+def unlock(*, invalid=False, hosted=False):
+    if hosted:
+        title, label, action = "Sign in to your wiki", "Viewer key", "/viewer/open"
+        hint = "Use your private viewer key to read the selected citation."
+        failure = "That key didn’t match. Check your viewer key and try again."
+    else:
+        title, label, action = "Open your citation", "Access code", "/open"
+        hint = "Paste the access code from your terminal to read the selected wiki page."
+        failure = "That code didn’t match. Check your terminal and try again."
+    error = f'<p id="code-error" role="alert">{failure}</p>' if invalid else ""
     feedback = ('aria-invalid="true" aria-describedby="code-error expiry"' if invalid
                 else 'aria-describedby="expiry"')
     return _layout(f"""<section class="panel">
 <div class="cover">{_icon("network")}</div>
 <div class="prompt">
-  <h1>Open your citation</h1>
-  <p>Paste the access code from your terminal to read the selected wiki page.</p>
-  <form method="post" action="/open" autocomplete="off">
-    <label for="code">Access code</label>
-    <input type="password" id="code" name="code" required maxlength="64" autocomplete="one-time-code"
+  <h1>{title}</h1>
+  <p>{hint}</p>
+  <form method="post" action="{action}" autocomplete="{'on' if hosted else 'off'}">
+    <label for="code">{label}</label>
+    <input type="password" id="code" name="code" required maxlength="64"
+           autocomplete="{'current-password' if hosted else 'one-time-code'}"
            spellcheck="false" autocapitalize="none" autofocus {feedback}>
     {error}
-    <button type="submit">Open citation {_icon("arrow-right")}</button>
+    <button type="submit">{'Sign in' if hosted else 'Open citation'} {_icon("arrow-right")}</button>
   </form>
-  <p id="expiry">{_icon("clock-3")}Code expires 10 minutes after launch</p>
+  <p id="expiry">{_icon("clock-3")}{'Sessions last 10 minutes' if hosted else 'Code expires 10 minutes after launch'}</p>
 </div>
 </section>""")
 
@@ -78,7 +89,7 @@ def _created(value):
     return f'<time datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time>'
 
 
-def citation(page):
+def citation(page, *, hosted=False):
     body = render_markdown(page["content"], title=page["title"])
     status = escape(page["status"].capitalize())
     return _layout(f"""<div class="cover">
@@ -107,4 +118,4 @@ def citation(page):
       current page titles or be omitted.</p>
     </details>
   </aside>
-</div>""", reading=True)
+</div>""", reading=True, sign_out=hosted)

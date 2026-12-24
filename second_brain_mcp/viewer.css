@@ -30,7 +30,18 @@ header { background: var(--navy); color: white; border-bottom: 1px solid #ffffff
   align-items: center;
   gap: .6rem;
 }
-.bar { min-height: 4.4rem; justify-content: space-between; }
+.bar { min-height: 4.4rem; gap: 1.4rem; }
+.bar .mode { margin-left: auto; }
+.logout, .logout button { margin: 0; }
+.logout button {
+  font-size: .875rem;
+  padding: .45rem .8rem;
+  min-height: 2.5rem;
+  background: transparent;
+  border: 1px solid #ffffff70;
+}
+.logout button:hover { background: #ffffff18; }
+.logout button:focus-visible { outline-color: var(--mint); }
 .brand { font-weight: 680; letter-spacing: -.04em; font-size: 1.2rem; }
 .brand span {
   color: #c2d3e6;
@@ -176,7 +187,9 @@ details p { margin-top: .55rem; }
   .heading h1 { font-size: clamp(2rem, 7.5vw, 3rem); }
 }
 @media (max-width: 520px) {
-  .bar { min-height: 3.8rem; }
+  .bar { min-height: 3.8rem; gap: .65rem; }
+  .bar:has(.logout) .mode { display: none; }
+  .logout { margin-left: auto; }
   .brand { font-size: 1.05rem; }
   .brand span { display: none; }
   .mode { font-size: .8rem; }
