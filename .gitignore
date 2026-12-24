@@ -9,6 +9,7 @@ backups/
 *.pyc
 __pycache__/
 .pytest_cache/
+/tests/browser/node_modules/
 .worktrees/
 .venv/
 .venv

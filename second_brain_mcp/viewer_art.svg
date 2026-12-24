@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="art">
+  <!-- Brand artwork adapted from docs/second-brain.svg -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#dbfff2"/><stop offset="1" stop-color="#7ce3d1"/>
+    </linearGradient>
+  </defs>
+  <symbol id="pages" viewBox="715 23 234 197" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="2">
+      <path d="M724 156q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="#203c62" stroke="#7a9fe6"/>
+      <path d="M724 126q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="#256471" stroke="#76d4cc"/>
+      <path d="M724 96q-8-5 0-10l99-55q9-5 18 0l99 55q9 5 0 10l-99 55q-9 5-18 0Z" fill="url(#paper)" stroke="#c3fff2"/>
+    </g>
+    <g stroke="#174956" stroke-width="4">
+      <path d="M775 91l38-21q15-9 33 1l44 24-37 21M795 102l40-22 35 19M815 113l55-31"/>
+      <g fill="#ffcf84"><circle cx="775" cy="91" r="6"/><circle cx="890" cy="95" r="6"/><circle cx="815" cy="113" r="6"/></g>
+    </g>
+  </symbol>
+  <symbol id="network" viewBox="595 0 465 248">
+  <g fill="none" stroke="#82b6e9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M622 126h79l52-29h30M671 193h53l45-26M869 103l71-42h65M885 120h88l54 32M866 162l52 31h51"/>
+    <path d="M648 62h54l50 29M920 194v-36l55-33" stroke-dasharray="4 7" opacity=".65"/>
+    <g fill="#152944">
+      <circle cx="648" cy="62" r="6"/><circle cx="671" cy="193" r="7"/>
+      <circle cx="1005" cy="61" r="6"/><circle cx="1027" cy="152" r="6"/>
+      <circle cx="973" cy="120" r="7"/><circle cx="702" cy="126" r="6"/>
+    </g>
+    <g stroke="#ffcc83" fill="#ffcc83">
+      <circle cx="622" cy="126" r="5"/><circle cx="969" cy="193" r="7"/>
+    </g>
+    <use href="#pages" x="715" y="23" width="234" height="197"/>
+  </g>
+  </symbol>
+  <!-- Lucide v0.468.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+  -->
+  <symbol id="lock-keyhole" viewBox="0 0 24 24">
+  <circle cx="12" cy="16" r="1" />
+  <rect x="3" y="10" width="18" height="12" rx="2" />
+  <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+  </symbol>
+  <symbol id="badge-check" viewBox="0 0 24 24">
+  <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+  <path d="m9 12 2 2 4-4" />
+  </symbol>
+  <symbol id="clock-3" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" />
+  <polyline points="12 6 12 12 16.5 12" />
+  </symbol>
+  <symbol id="arrow-right" viewBox="0 0 24 24">
+  <path d="M5 12h14" />
+  <path d="m12 5 7 7-7 7" />
+  </symbol>
+  <symbol id="file-text" viewBox="0 0 24 24">
+  <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+  </symbol>
+  <symbol id="chevron-down" viewBox="0 0 24 24">
+  <path d="m6 9 6 6 6-6" />
+  </symbol>
+  <symbol id="calendar-days" viewBox="0 0 24 24">
+  <path d="M8 2v4" />
+  <path d="M16 2v4" />
+  <rect width="18" height="18" x="3" y="4" rx="2" />
+  <path d="M3 10h18" />
+  <path d="M8 14h.01" />
+  <path d="M12 14h.01" />
+  <path d="M16 14h.01" />
+  <path d="M8 18h.01" />
+  <path d="M12 18h.01" />
+  <path d="M16 18h.01" />
+  </symbol>
+</svg>

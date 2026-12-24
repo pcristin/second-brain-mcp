@@ -1,0 +1,186 @@
+:root {
+  color-scheme: light;
+  --navy: #101e34;
+  --ink: #172941;
+  --muted: #52657b;
+  --line: #dae3ec;
+  --teal: #096c65;
+  --mint: #8ff0d9;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 100%/1.55 system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+body, h1, h2, p, dd { margin: 0; }
+svg { display: block; flex: none; }
+.art { position: absolute; }
+svg:not(.pages, .network, .art) {
+  height: 1.18em;
+  width: 1.18em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wrap { width: min(1100px, 88%); margin: auto; }
+header { background: var(--navy); color: white; border-bottom: 1px solid #ffffff1f; }
+.bar, .brand, .mode, .kind, .meta, .status, aside h2, summary, button, #expiry {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.bar { min-height: 4.4rem; justify-content: space-between; }
+.brand { font-weight: 680; letter-spacing: -.04em; font-size: 1.2rem; }
+.brand span {
+  color: #c2d3e6;
+  font-size: .94rem;
+  letter-spacing: 0;
+  font-weight: 450;
+  margin-left: .65rem;
+  padding-left: 1.2rem;
+  border-left: 1px solid #ffffff42;
+}
+.pages { width: 2.25rem; height: 2rem; }
+.mode { color: #d8e7f5; font-size: .875rem; font-weight: 500; }
+.mode svg { color: var(--mint); }
+.cover {
+  background: radial-gradient(circle, #a5d6e32e 1px, transparent 1.3px) center / 21px 21px,
+              linear-gradient(108deg, #101e34 15%, #16334d);
+  color: white;
+}
+.network { width: 100%; aspect-ratio: 465 / 248; }
+h1 { line-height: 1.1; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
+.gate { background: #f1f5f9; }
+.gate main { display: grid; justify-items: center; padding: clamp(2rem, 8vh, 6rem) 1rem; }
+.panel {
+  width: min(100%, 28rem);
+  overflow: hidden;
+  border-radius: 1rem;
+  background: white;
+  box-shadow: 0 15px 45px #14294312, 0 2px 6px #1429430c, 0 0 0 1px #1729410a;
+}
+.panel .network { width: 64%; margin: auto; }
+.prompt { padding: clamp(1.4rem, 6vw, 2.3rem); }
+.prompt h1 { font-size: 1.85rem; margin-bottom: .75rem; }
+.prompt p, details p { color: var(--muted); }
+form { margin-top: 1.6rem; }
+label { font-size: .9rem; font-weight: 620; }
+input, button {
+  width: 100%;
+  padding: .78rem 1rem;
+  min-height: 3rem;
+  border-radius: .5rem;
+  font: inherit;
+}
+input { border: 1px solid #7a91a7; margin-top: .4rem; color: var(--ink); }
+button, summary { cursor: pointer; font-weight: 620; }
+button {
+  border: 0;
+  justify-content: center;
+  margin-top: 1.25rem;
+  background: var(--teal);
+  color: white;
+}
+button:hover { background: #085650; }
+:focus-visible { outline: 3px solid #0a837b; outline-offset: 3px; }
+#expiry { margin-top: 1.3rem; justify-content: center; font-size: .83rem; }
+.prompt [role=alert] { color: #a12d28; margin-top: .7rem; font-size: .93rem; }
+.reading .cover {
+  background-image: linear-gradient(90deg, #101e34 5%, #11223afc 35%, transparent 76%),
+    radial-gradient(circle, #a5d6e32e 1px, transparent 1.3px), linear-gradient(108deg, #101e34, #16334d);
+  background-size: auto, 21px 21px, auto;
+}
+.heading, .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 32%);
+  column-gap: clamp(2.5rem, 7vw, 6rem);
+}
+.heading { align-items: center; padding-block: 2.25rem; min-height: 16.5rem; }
+.heading .network { width: 109%; margin-left: -6%; }
+.kind {
+  font: 600 .82rem/1.4 var(--mono);
+  color: var(--mint);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.heading h1 { margin-block: 1rem 1.4rem; font-size: clamp(2.15rem, 4vw, 3.5rem); font-weight: 650; }
+.meta { color: #d5e3f2; font-size: .92rem; flex-wrap: wrap; }
+.status {
+  font-size: .85rem;
+  background: #dbe9ff19;
+  color: #f4f8ff;
+  font-weight: 550;
+  padding: .18rem .75rem;
+  border-radius: 1.5rem;
+  margin-right: .6rem;
+}
+.columns { align-items: start; padding-block: clamp(2rem, 5vw, 3.6rem) 5rem; row-gap: 2rem; }
+article {
+  overflow-wrap: anywhere;
+  color: #283c52;
+  font: 1.24rem/1.72 Charter, "Bitstream Charter", Georgia, "Liberation Serif", serif;
+}
+article > :first-child { margin-top: 0; }
+article > :last-child { margin-bottom: 0; }
+article :is(h2,h3,h4) {
+  margin: 1.65em 0 .55em;
+  color: var(--ink);
+  letter-spacing: -.025em;
+  font: 650 1.35rem/1.35 system-ui, sans-serif;
+}
+article h3 { font-size: 1.15rem; }
+article h4 { font-size: 1rem; }
+article :is(p,ul,ol,pre,blockquote) { margin: 0 0 1em; }
+article :is(ul,ol) { padding-inline-start: 1.35em; }
+article li + li { margin-top: .28em; }
+article li::marker { color: var(--teal); }
+blockquote {
+  border-inline-start: 3px solid #25978b;
+  background: #eef8f6;
+  color: #123a3d;
+  padding: .9em 1.1em;
+  line-height: 1.5;
+  font-size: 1.14em;
+}
+hr { margin: 2rem 0; border: 0; border-top: 1px solid var(--line); }
+code { font-family: var(--mono); }
+article :is(code,pre) { background: #eef3f8; border-radius: .25rem; }
+article code { font-size: .83em; padding: .12em .25em; }
+pre { padding: 1rem; white-space: pre-wrap; line-height: 1.35; }
+pre code { padding: 0; }
+aside {
+  min-width: 0;
+  padding: 1.45rem;
+  background: #f7f9fc;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+}
+aside h2 { font-size: 1.08rem; font-weight: 650; letter-spacing: -.02em; }
+aside h2 svg, summary { color: var(--teal); }
+aside dl { margin-block: 1.25rem; }
+aside dt { font-size: .82rem; color: var(--muted); font-weight: 550; margin-bottom: .28rem; }
+aside dd { font-size: .875rem; line-height: 1.55; overflow-wrap: anywhere; user-select: all; }
+aside dd + dt { margin-top: 1rem; }
+details { border-top: 1px solid var(--line); font-size: .9rem; }
+summary { justify-content: space-between; padding: 1rem 0 .25rem; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { text-decoration: underline; }
+details[open] summary svg { transform: rotate(180deg); }
+details p { margin-top: .55rem; }
+@media (max-width: 800px) {
+  .wrap { width: min(90%, 40rem); }
+  .heading, .columns { grid-template-columns: minmax(0, 1fr); }
+  .heading { min-height: 0; }
+  .heading .network { display: none; }
+  .heading h1 { font-size: clamp(2rem, 7.5vw, 3rem); }
+}
+@media (max-width: 520px) {
+  .bar { min-height: 3.8rem; }
+  .brand { font-size: 1.05rem; }
+  .brand span { display: none; }
+  .mode { font-size: .8rem; }
+  .heading { padding-block: 1.9rem; }
+  article { font-size: 1.125rem; }
+  .prompt h1 { font-size: 1.6rem; }
+}
