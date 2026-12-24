@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
-from .viewer_markdown import _blocks
+from .viewer_markdown import markdown_text
 from .wiki_reader import _open_page, _plain, _project, _snapshot, _targets
 
 
@@ -12,9 +12,9 @@ _EXCERPT = 180
 
 
 def _body(source, pages, targets):
-    content = _project(source, pages, targets, browse=True).content
-    blocks = _blocks(content, source.reference["title"])
-    return _plain(" ".join(text for _, text in blocks))
+    mentions = []
+    content = _project(source, pages, targets, browse=True, mentions=mentions).content
+    return _plain(markdown_text(content, title=source.reference["title"], mentions=mentions))
 
 
 def _snippet(body: str, term: str) -> str:

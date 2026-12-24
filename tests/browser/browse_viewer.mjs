@@ -97,6 +97,10 @@ async function exercise(browser, { url, code, edit }) {
     await title("Moon garden markers");
     await link("Back to results").click();
 
+    await search("one triangular marker");
+    assert.deepEqual(await results.allInnerTexts(), ["Moon garden markers"]);
+    assert.equal(await page.locator(".summary p mark").innerText(), "one triangular marker");
+
     await search("", "garden");
     await link("Next").click();
     assert.ok(await page.getByText("Page 2 of 2", { exact: true }).isVisible());

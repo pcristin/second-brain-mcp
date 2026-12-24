@@ -85,6 +85,21 @@ class ViewerIndexTests(unittest.TestCase):
         self.assertEqual(self.index.search("- keep this bullet")["total"], 1)
         self.assertEqual(self.index.search("- label plants")["total"], 0)
 
+    def test_phrases_cross_inline_formatting_and_preserve_literal_code_and_link_titles(self):
+        self.write("guide.md", "Bed guide", """Use **triangular** markers for _moonflowers_.
+Track `blue stakes` and `**literal** text` near [[beds]].
+~~~
+**fenced** letters
+~~~""")
+        self.write("beds.md", "North **bed**")
+        for phrase in ("triangular markers", "markers for moonflowers", "track blue stakes",
+                       "**literal** text", "near North **bed**", "**fenced** letters"):
+            with self.subTest(phrase=phrase):
+                row, = self.index.search(phrase)["items"]
+                self.assertIn(phrase.casefold(), row["snippet"].casefold())
+        for phrase in ("triangular** markers", "use **triangular", "track `blue", "literal text"):
+            self.assertEqual(self.index.search(phrase)["total"], 0)
+
     def test_highlight_matches_normalized_search_and_escapes_the_original_letters(self):
         self.write("street.md", "Straße am See", "Straße\u00a0am    See & <Cafe\u0301>")
         query = " STRASSE   AM\u00a0SEE "
