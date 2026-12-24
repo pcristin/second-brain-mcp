@@ -59,6 +59,12 @@ async function exercise(browser, { url, code, edit }) {
     await link("Back to results").click();
     await result("Seed trays").click();
     assert.ok((await page.locator("article").innerText()).includes(edit.update.trim()));
+    const earlier = edit.path.replace("seed-trays.md", "early-rows.md");
+    const sample = fs.readFileSync(edit.path, "utf8").replace("Seed trays", "Early rows");
+    fs.writeFileSync(earlier, sample, { flag: "wx" });
+    await page.goBack();
+    assert.deepEqual(await results.allInnerTexts(), ["Early rows", "Seed trays"]);
+    assert.ok(await results.first().evaluate(anchor => document.activeElement !== anchor));
   } else {
     assert.equal(await results.count(), 6);
     await layouts("browse-index");
@@ -70,8 +76,8 @@ async function exercise(browser, { url, code, edit }) {
     assert.equal(await page.locator("script").count(), 0);
     await page.goBack();
     await other.goBack();
-    assert.equal(await page.evaluate(() => history.state), 2);
-    assert.equal(await other.evaluate(() => history.state), 4);
+    assert.equal(await page.evaluate(() => history.state.index), 2);
+    assert.equal(await other.evaluate(() => history.state.index), 4);
     assert.ok(await results.nth(2).evaluate(anchor => document.activeElement === anchor));
     assert.ok(await other.locator(".results h2 a").nth(4).evaluate(anchor => document.activeElement === anchor));
     await other.close();

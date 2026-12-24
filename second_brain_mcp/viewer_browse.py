@@ -84,7 +84,7 @@ def results(base, scopes, view, found, link, paginate):
             count = f'{start}–{start + len(found["items"]) - 1} of {count}'
         rows = "".join(_result(row, view, link(row)) for row in found["items"])
         body = f"""<div class="count"><strong>{count}</strong>{clear}</div>
-<ol class="results" start="{start}">{rows}</ol>{_FOCUS_TAG}"""
+<ol class="results" data-list="{view.list_id}" start="{start}">{rows}</ol>{_FOCUS_TAG}"""
         if pages > 1:
             prev = f'<a rel="prev" href="{paginate(page - 1)}">Previous</a>' if page > 1 else ""
             nxt = f'<a rel="next" href="{paginate(page + 1)}">Next</a>' if page < pages else ""

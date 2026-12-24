@@ -16,14 +16,14 @@ class _Results:
     page: int = 1
     revision: str = ""
     focus: str = ""
+    list_id: str = ""
 
 
 @dataclass(frozen=True)
 class _Pin:
     path: str
     digest: str
-    origin: str
-    focus: str
+    origin: _Results
 
 
 class Navigation:
@@ -36,6 +36,7 @@ class Navigation:
         self._start = _Results()
         self._views = OrderedDict()
         self._pins = OrderedDict()
+        self._visited = OrderedDict()
 
     def _url(self, key):
         return self.base + ("?v=" + key if key else "")
@@ -56,28 +57,35 @@ class Navigation:
 
     def render(self, key):
         with self._lock:
-            pin = self._pins.get(key)
-            origin = pin.origin if pin else key
-            view = self._views.get(origin) if origin else self._start
-            if view is None:
-                return 404, recovery(self.base, "View expired", "Start a new search to find this page.")
-            if origin:
-                self._views.move_to_end(origin)
+            # Keep the pages actually opened separate from the much larger
+            # set of possible destinations on each page.
+            pin = self._visited.pop(key, None) or self._pins.pop(key, None)
+            if pin:
+                self._visited[key] = pin
+                if len(self._visited) > 128:
+                    self._visited.popitem(last=False)
+                view = pin.origin
+            elif key:
+                view = self._views.get(key)
+                if view is None:
+                    return 404, recovery(self.base, "View expired", "Start a new search to find this page.")
+                self._views.move_to_end(key)
+            else:
+                view = self._start
 
             issued = 0
 
             def link(ref):
                 nonlocal issued
                 issued += 1
-                focus = pin.focus if pin else ref["path"]
-                target = _Pin(ref["path"], ref["content_sha256"], origin, focus)
+                origin = view if pin else replace(view, focus=ref["path"])
+                target = _Pin(ref["path"], ref["content_sha256"], origin)
                 # A single page can have thousands of backlinks. Its first
                 # target must still work when its final one has been emitted.
-                return self._remember(self._pins, target, max(4096, issued + 1))
+                return self._remember(self._pins, target, max(4096, issued))
 
             if pin:
-                self._pins.move_to_end(key)
-                back = self._remember(self._views, replace(view, focus=pin.focus), 128)
+                back = self._remember(self._views, replace(view), 128)
                 return self._open(pin, link, back)
             return self._results(view, link)
 
@@ -105,11 +113,13 @@ class Navigation:
             url = self._remember(self._views, first, 128)
             return 409, recovery(self.base, "Results changed",
                                  "The matching pages changed. Start on the first page to see the new list.", url)
+        if changed or not view.list_id:
+            view.list_id = secrets.token_hex(12)
         view.revision = found["revision"]
         if view.focus and not any(row["path"] == view.focus for row in found["items"]):
             view.focus = ""
 
         def paginate(number):
-            return self._remember(self._views, replace(view, page=number, focus=""), 128)
+            return self._remember(self._views, replace(view, page=number, focus="", list_id=""), 128)
 
         return 200, results(self.base, self.index.scopes, view, found, link, paginate)

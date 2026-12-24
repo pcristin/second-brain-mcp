@@ -16,16 +16,18 @@ CSP = (
     f"style-src 'sha256-{_STYLE_HASH}'"
 )
 
-# A tab can visit the same results URL as another tab. Remember just its
-# selected row in browser history, never a title, query or filesystem path.
-_FOCUS = """const rows = document.querySelectorAll('.results h2 a');
+# A tab can visit the same URL as another tab. A row number only identifies
+# the selected page for as long as the order of this list remains intact.
+_FOCUS = """const list = document.querySelector('.results');
+const rows = list.querySelectorAll('h2 a');
 rows.forEach((row, index) => row.addEventListener('click', event => {
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-    history.replaceState(index, '');
+    history.replaceState({list: list.dataset.list, index}, '');
   }
 }));
 addEventListener('pageshow', () => {
-  if (Number.isInteger(history.state)) rows[history.state]?.focus();
+  const state = history.state;
+  if (state?.list === list.dataset.list && Number.isInteger(state.index)) rows[state.index]?.focus();
 });"""
 _FOCUS_HASH = base64.b64encode(hashlib.sha256(_FOCUS.encode()).digest()).decode()
 _FOCUS_TAG = f"<script>{_FOCUS}</script>"

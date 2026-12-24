@@ -172,6 +172,10 @@ class BrowseViewerTests(unittest.TestCase):
         self.assertEqual(len(targets), 4098)
         for i in (0, -1):
             self.assertIn(links[i]["content_sha256"], self.exchange(targets[i]))
+        # Following a link to a smaller article must not evict its parent.
+        with patch.object(ViewerIndex, "open_page", return_value={**page, "backlinks": links[:2]}):
+            self.exchange(targets[-1])
+        self.assertIn(self.site.digest, self.exchange(url))
 
     def test_highlight_uses_the_same_unicode_and_whitespace_rules_as_search(self):
         page = self.site.page

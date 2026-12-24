@@ -162,7 +162,8 @@ python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope globa
 - Browsing uses a ten-minute, single-reader session with an HttpOnly,
   SameSite cookie. Keep the loopback port private. Search text goes in
   a form body and history uses temporary IDs. A fixed script on result lists
-  remembers the selected row number in that tab's history for browser Back.
+  remembers the selected row number and a random list ID in that tab's
+  history. Browser Back restores focus when the list order is unchanged.
   With scripts disabled, use **Back to results** to restore focus.
   Notes and sign-in screens run no scripts. Older views can expire.
   Sign out and close displayed pages when finished. Stop the local viewer
