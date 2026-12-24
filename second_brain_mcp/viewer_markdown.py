@@ -1,7 +1,7 @@
 """A small, non-recursive Markdown renderer for projected wiki text.
 
-All source text goes through HTML escaping. Only the renderer supplies tags,
-never attributes. Unrecognized syntax (including links) remains plain text.
+All source text goes through HTML escaping. Only the application supplies
+tags and destinations. Unrecognized syntax remains plain text.
 """
 from html import escape
 from itertools import groupby
@@ -65,8 +65,18 @@ def _blocks(content: str, title: str):
             yield "p", line
 
 
-def render_markdown(content: str, *, title: str) -> str:
+def render_markdown(content: str, *, title: str, links=()) -> str:
     """Render the note body, leaving the main heading to the page template."""
+    # Keep verified mentions separate from Markdown. Even a title containing
+    # formatting or a token-like sequence is displayed as plain text.
+    if links:
+        chunks, labels, cursor = [], [], 0
+        content = content.replace("\0", "�")
+        for i, (start, end, url) in enumerate(links):
+            chunks.extend((content[cursor:start], f"\0{i}\0"))
+            labels.append((escape(content[start:end]), escape(url)))
+            cursor = end
+        content = "".join(chunks) + content[cursor:]
     parts = []
     for tag, group in groupby(_blocks(content, title), key=lambda item: item[0]):
         lines = (text for _, text in group)
@@ -82,4 +92,16 @@ def render_markdown(content: str, *, title: str) -> str:
             parts.extend("<hr>" for _ in lines)
         elif tag:
             parts.extend(f"<{tag}>{_inline(line)}</{tag}>" for line in lines)
-    return "\n".join(parts)
+    html = "\n".join(parts)
+    if not links:
+        return html
+
+    token = re.compile(r"\0([0-9]+)\0")
+
+    def insert(match):
+        if match[1] is None:
+            return token.sub(lambda item: labels[int(item[1])][0], match[0])
+        label, url = labels[int(match[1])]
+        return f'<a href="{url}">{label}</a>'
+
+    return re.sub(r"<code>.*?</code>|" + token.pattern, insert, html, flags=re.DOTALL)

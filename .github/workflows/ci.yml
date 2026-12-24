@@ -78,6 +78,7 @@ jobs:
         run: |
           npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
           python3 tests/browser/wiki_viewer.py
+          python3 tests/browser/browse_viewer.py
 
       - name: Test viewer sign-in through a disposable HTTPS proxy
         run: |

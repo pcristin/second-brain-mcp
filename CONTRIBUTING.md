@@ -13,7 +13,7 @@ into the relevant module.
 | Note creation and commit receipts | [memory_save.py](second_brain_mcp/memory_save.py) |
 | Context retrieval | [recall_service.py](second_brain_mcp/recall_service.py) |
 | Page metadata and indexing | [schema.md](schema.md) |
-| Local citation viewer | [view_wiki.py](scripts/view_wiki.py) |
+| Wiki search, navigation and citation viewer | [view_wiki.py](scripts/view_wiki.py) |
 | Synthetic evaluation cases | [tests/evals](tests/evals/) |
 
 ## Propose a change
@@ -80,10 +80,14 @@ to the browser executable. Only the test uses Playwright.
 ```sh
 npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
 python3 tests/browser/wiki_viewer.py
+python3 tests/browser/browse_viewer.py
 ```
 
 This launches the demo and a temporary scoped citation, checks the source
 in the browser and verifies that restarting invalidates the old access code.
+The browse test follows a decision to its evidence, checks ambiguous links,
+keyboard focus, pagination and mobile layouts, then edits a disposable page
+to exercise recovery.
 
 The two hosted checks also use Chrome. The first needs nginx and OpenSSL.
 The second requires a local Docker Engine and Compose 2.24.4 or newer.

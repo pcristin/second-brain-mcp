@@ -4,13 +4,16 @@ const fs = require("node:fs");
 const https = require("node:https");
 const { chromium } = require("playwright-core");
 
-async function exercise(browser, { url, key, previous, digest }) {
+async function exercise(browser, { url, key, previous, digest, browse }) {
   // The test certificate is self-signed and only the fixture URL is allowed.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const allowed = new Set([
     "GET " + url.slice(0, -1), "GET " + url, "POST " + url + "open", "POST " + url + "logout",
   ]);
-  const permitted = request => allowed.has(request.method() + " " + request.url());
+  if (browse) allowed.add("POST " + url + "search");
+  const permitted = request => allowed.has(request.method() + " " + request.url())
+    || (browse && request.method() === "GET" && request.url().startsWith(url)
+        && /^\?v=[a-f0-9]{32}$/.test(request.url().slice(url.length)));
   let unexpected = false;
   context.on("request", request => { if (!permitted(request)) unexpected = true; });
   await context.route("**/*", route => permitted(route.request()) ? route.continue() : route.abort());
@@ -21,7 +24,7 @@ async function exercise(browser, { url, key, previous, digest }) {
   const logout = page.getByRole("button", { name: "Sign out" });
   async function gate() {
     assert.equal(await field.getAttribute("type"), "password");
-    assert.ok(!(await page.content()).includes(digest));
+    if (digest) assert.ok(!(await page.content()).includes(digest));
     assert.equal(await heading.count(), 0);
   }
   async function redirect(action) {
@@ -44,6 +47,27 @@ async function exercise(browser, { url, key, previous, digest }) {
   await gate();
   await field.fill(key);
   await redirect(() => field.press("Enter"));
+  if (browse) {
+    const query = page.locator("input[type=search]");
+    await query.fill("夜".repeat(60));
+    await query.press("Enter");
+    await page.getByRole("heading", { name: "No pages found" }).waitFor();
+    await query.fill("triangular markers");
+    await query.press("Enter");
+    const entry = page.getByRole("link", { name: "Moon garden markers" });
+    await entry.click();
+    await heading.waitFor();
+    await page.locator(".links a").click();
+    assert.equal(await page.locator("h1").textContent(), "Field notes from the dusk trial");
+    const source = page.url();
+    await page.getByRole("link", { name: "Back to results" }).click();
+    assert.equal(await query.inputValue(), "triangular markers");
+    await redirect(() => logout.click());
+    await page.goto(source);
+    await gate();
+    assert.equal(unexpected, false);
+    return;
+  }
   assert.ok(await heading.isVisible());
   assert.match(await page.locator("blockquote").innerText(), /identify them by touch after dark/);
   assert.equal(await page.locator("aside code").last().textContent(), digest);

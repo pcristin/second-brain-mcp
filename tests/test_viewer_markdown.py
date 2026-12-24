@@ -1,4 +1,4 @@
-"""Exercise the viewer's attribute-free Markdown subset."""
+"""Exercise the viewer's Markdown subset and application-supplied link spans."""
 from html.parser import HTMLParser
 import unittest
 
@@ -23,6 +23,19 @@ class Fragment(HTMLParser):
 
 
 class ViewerMarkdownTests(unittest.TestCase):
+    def test_only_verified_mentions_become_links_and_never_in_code(self):
+        label = "**North** <img> & map"
+        content = f"\x001\x00 {label} See {label} and `{label}`.\n~~~\n{label}\n~~~"
+        positions = [content.index(label, content.index("See")), content.index("`") + 1,
+                     content.rindex(label)]
+        html = render_markdown(content, title="Map",
+                               links=[(i, i + len(label), "/viewer/?v=1") for i in positions])
+        fragment = Fragment(html)
+        self.assertEqual(fragment.attributes, [("href", "/viewer/?v=1")])
+        self.assertNotIn("img", fragment.tags)
+        self.assertIn("**North** &lt;img&gt; &amp; map</a>", html)
+        self.assertNotIn("\0", html)
+
     def test_only_the_matching_initial_title_is_omitted(self):
         content = " \n\n# Moon garden\n\nBy touch\nafter dark.\n\n# Moon garden"
         result = render_markdown(content, title="Moon garden")

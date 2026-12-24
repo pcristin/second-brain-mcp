@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read one verified citation locally or behind a trusted HTTPS proxy."""
+"""Read one verified citation or browse selected wiki scopes."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.setup_agent import DECISION, TITLE
+from second_brain_mcp.viewer_index import ViewerIndex
 from second_brain_mcp.wiki_reader import WikiReader
 from second_brain_mcp.wiki_viewer import HostedViewerServer, ViewerServer
 
@@ -55,7 +56,8 @@ def main():
     source.add_argument("--vault", type=Path, help="Real path to an existing vault")
     parser.add_argument("--open", metavar="PATH", help="Exact wiki path from a citation")
     parser.add_argument("--sha256", help="Expected content_sha256 from the citation")
-    parser.add_argument("--scope", help="One exact scope (default global)")
+    parser.add_argument("--browse", action="store_true", help="Allow search and navigation in selected scopes")
+    parser.add_argument("--scope", action="append", help="Exact scope (default global), repeat with --browse")
     hosted = parser.add_argument_group("HTTPS proxy", "Provide all three options for a hosted viewer.")
     hosted.add_argument("--https-origin", help="Exact public HTTPS origin, without /viewer/")
     hosted.add_argument("--socket", type=Path, help="Private Unix socket for the HTTPS proxy")
@@ -66,7 +68,11 @@ def main():
         parser.error("Use --https-origin, --socket and --key-file together.")
     if args.demo and any(arg is not None for arg in (args.open, args.sha256, args.scope)):
         parser.error("Use --demo on its own.")
-    if args.vault and not (args.open and args.sha256):
+    if args.browse and (args.open is not None or args.sha256 is not None):
+        parser.error("Choose --browse or a single citation with --open and --sha256.")
+    if not args.browse and len(args.scope or []) > 1:
+        parser.error("Multiple scopes require --browse.")
+    if args.vault and not args.browse and not (args.open and args.sha256):
         parser.error("Use --vault with --open PATH and --sha256 DIGEST.")
     if not args.https_origin and not sys.stderr.isatty():
         parser.error("Run in a private terminal to receive the access code.")
@@ -80,8 +86,18 @@ def main():
             else:
                 root = args.vault.expanduser()
                 path, digest = args.open, args.sha256
-            reader = WikiReader(root, scope="global" if args.scope is None else args.scope)
-            reader.open_page(path, expected_content_sha256=digest)
+            scopes = tuple(args.scope or ["global"])
+            if args.browse:
+                if args.demo:
+                    from scripts.viewer_demo import populate
+                    populate(root)
+                    scopes = ("global", "garden")
+                reader = ViewerIndex(root, scopes)
+                reader.search()
+                path = digest = None
+            else:
+                reader = WikiReader(root, scope=scopes[0])
+                reader.open_page(path, expected_content_sha256=digest)
             if args.https_origin:
                 server = stack.enter_context(HostedViewerServer(
                     reader, path, digest, origin=args.https_origin,
@@ -98,6 +114,8 @@ def main():
         pass
     except ValueError as exc:
         error = "Cannot verify the citation. Check the vault, scope, path and digest."
+        if args.browse:
+            error = "Cannot start browsing. Check the wiki and selected scopes."
         if str(exc) == "source_changed":
             error = "The page changed. Check the new digest."
         elif args.https_origin:

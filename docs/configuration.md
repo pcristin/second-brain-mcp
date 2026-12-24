@@ -117,9 +117,53 @@ loads no remote images, fonts or scripts.
 
 This is a single-owner loopback service. Keep the code private, avoid
 recorded terminals and never forward the port. The code goes in the form
-body. The viewer sets no cookies, writes no request logs and sends
+body. This local single-citation mode sets no cookies, writes no request logs and sends
 `Cache-Control: no-store`. It never starts MCP or calls a provider. Enabling
 writes in your MCP configuration gives the viewer no editing permissions.
+
+## Search and browse a wiki
+
+Use `--browse` to give one reader access to **all eligible pages** in the
+scopes you select, including new pages that become eligible while the viewer
+is running. For access to just one page, [pin a citation](#open-a-citation-in-your-browser).
+For another computer, use [hosted browsing](viewer-hosting.md#enable-search-and-navigation).
+
+Try the ten-page Moon Garden demo on your own computer.
+
+```sh
+python3 scripts/view_wiki.py --demo --browse
+```
+
+Enter the terminal code, then try searching for `triangular markers`. Open
+**Moon garden markers** and follow **Field notes from the dusk trial**.
+**Links to this page** shows which pages refer back. Use **Back to results**
+even after several links, or your browser's Back button to retrace one step.
+The results keep the query, filters, page and keyboard focus.
+
+For your own vault, name each exact scope you want to include. Without
+`--scope`, only `global` is included. Do not combine `--browse` with `--open`
+or `--sha256`.
+
+```sh
+python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope global --scope garden
+```
+
+- Leave the search box empty to browse by path. Scope and type narrow the
+  results. Links and backlinks still span all scopes selected at launch.
+  A search matches a phrase in a title or visible page text, ignoring case
+  and repeated spaces. Exact titles come first, then other title matches,
+  then body matches. Each group is ordered by wiki path.
+- If a link has multiple visible targets, **Choose a page** shows their
+  paths and scopes. An unavailable link has no destination. Try **The
+  lantern walk** in the demo to see both cases.
+- The viewer reads the wiki again on every request. If a page changes,
+  return to the results to get a fresh citation. If the list changes
+  between pages, restart from the first page with your filters intact.
+- Browsing uses a ten-minute, single-reader session with an HttpOnly,
+  SameSite cookie. Keep the loopback port private. Search text goes in
+  a form body and history uses temporary IDs. Older views can expire.
+  Sign out and close displayed pages when finished. Stop the local viewer
+  with Ctrl+C to invalidate the terminal code.
 
 ## Checking an OAuth connection
 

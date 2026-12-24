@@ -1,0 +1,161 @@
+"""The browser catalog uses one verified snapshot of the owner's selected scopes."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from second_brain_mcp import wiki_reader
+from second_brain_mcp.viewer_index import PAGE_SIZE, ViewerIndex
+from second_brain_mcp.wiki_reader import WikiReader
+
+
+class ViewerIndexTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.root / "wiki").mkdir()
+        self.index = ViewerIndex(self.root, ("garden", "global"))
+
+    def write(self, name, title, body="", *, kind="decision", scope="garden", privacy="personal"):
+        page = self.root / "wiki" / name
+        page.parent.mkdir(parents=True, exist_ok=True)
+        scope_line = f"scope: {scope}\n" if scope is not None else ""
+        page.write_text(f"---\ntitle: {title}\ntype: {kind}\nprivacy: {privacy}\n{scope_line}"
+                        f"status: active\n---\n# {title}\n\n{body}\n", encoding="utf-8")
+        return hashlib.sha256(page.read_bytes()).hexdigest()
+
+    def open(self, name, digest):
+        return self.index.open_page("wiki/" + name, expected_content_sha256=digest)
+
+    def test_scope_is_an_exact_owner_allowlist(self):
+        self.assertEqual(self.index.scopes, ("garden", "global"))
+        for bad in ((), ("",), ("  ",), ("garden", "garden"), ("garden", None), "garden"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ViewerIndex(self.root, bad)
+        self.write("legacy.md", "Yesterday", "> Old samples.", scope=None)
+        self.write("new.md", "An observation", kind="concept")
+        self.write("hidden.md", "Hidden", kind="idea", scope="Garden")
+        with patch.object(wiki_reader, "_scan", wraps=wiki_reader._scan) as scan:
+            result = self.index.search()
+            scan.assert_called_once()
+        self.assertEqual([row["scope"] for row in result["items"]], ["global", "garden"])
+        self.assertEqual(result["items"][0]["snippet"], "Old samples.")
+        self.assertEqual(result["types"], ["concept", "decision"])
+        self.assertEqual(self.index.search(scope="global", kind="concept")["total"], 0)
+        self.assertEqual(self.index.search(scope="garden", kind="concept")["total"], 1)
+        with self.assertRaises(ValueError):
+            self.index.search(scope="Garden")
+        for value in (0, -1, True, "1"):
+            with self.assertRaises(ValueError):
+                self.index.search(page=value)
+
+    def test_search_uses_projected_body_and_unicode_title_priority(self):
+        self.write("body.md", "An observation", "ß" * 450 + " Straße\n\t am   See.")
+        self.write("match.md", "Straße am See", "Familiar landmarks.")
+        self.write("title.md", "Die Straße am See", "Wegweiser.")
+        result = self.index.search("  STRASSE    am see \n")
+        self.assertEqual([i["path"] for i in result["items"]],
+                         ["wiki/match.md", "wiki/title.md", "wiki/body.md"])
+        self.assertEqual(result["items"][0]["snippet"], "Familiar landmarks.")
+        snippet = result["items"][-1]["snippet"]
+        self.assertIn("Straße am See", snippet)
+        self.assertLessEqual(len(snippet), 200)
+        self.write("guide.md", "Лунный сад", "Вечерние цветы")
+        self.write("link.md", "Walk", "See [[guide|private caption]].")
+        self.assertEqual(self.index.search("ЛУННЫЙ САД")["total"], 2)
+        self.assertEqual(self.index.search("private caption")["total"], 0)
+
+    def test_deterministic_pagination_rechecks_eligibility_and_clamps_after_removal(self):
+        self.assertEqual(self.index.search(page=9),
+                         {"items": [], "total": 0, "page": 1, "pages": 1, "types": [],
+                          "revision": hashlib.sha256(b"").hexdigest()})
+        names = [f"{n:02}.md" for n in range(PAGE_SIZE * 2 + 1)]
+        for name in reversed(names):
+            self.write(name, "Same title")
+        rows, revisions = [], set()
+        for n in (1, 2, 3):
+            result = self.index.search(page=n)
+            self.assertEqual((result["page"], result["pages"], result["total"]), (n, 3, len(names)))
+            self.assertLessEqual(len(result["items"]), PAGE_SIZE)
+            revisions.add(result["revision"])
+            rows += [row["path"] for row in result["items"]]
+        self.assertEqual(rows, ["wiki/" + name for name in names])
+        self.assertEqual(revisions, {hashlib.sha256("\0".join(rows).encode()).hexdigest()})
+        self.write(names[-1], "Same title", "New body")
+        self.assertIn(self.index.search()["revision"], revisions)
+        self.write(names[-1], "Hidden", privacy="sensitive")
+        result = self.index.search(page=3)
+        self.assertNotIn(result["revision"], revisions)
+        self.assertEqual((result["page"], result["pages"], result["total"]), (2, 2, 2 * PAGE_SIZE))
+        self.assertNotIn("Hidden", str(result))
+
+    def test_unique_links_and_backlinks_across_scopes_keep_their_own_pins(self):
+        a = self.write("a.md", "Garden decision", "[[b]] [[wiki/b.md|caption]] [label](b.md)")
+        b = self.write("b.md", "B", "[[a#Section]]", scope=None)
+        page = self.open("a.md", a)
+        self.assertEqual(page["scope"], "garden")
+        self.assertEqual(page["links"], page["backlinks"])
+        ref, = page["links"]
+        self.assertEqual((ref["scope"], ref["path"], ref["content_sha256"]), ("global", "wiki/b.md", b))
+        self.assertEqual((page["choices"], page["unresolved"]), ([], 0))
+        self.write("b.md", "A changed page", scope=None)
+        with self.assertRaisesRegex(ValueError, "^source_changed$"):
+            self.index.open_page(ref["path"], expected_content_sha256=ref["content_sha256"])
+        self.write("b.md", "Hidden", privacy="sensitive")
+        with self.assertRaisesRegex(ValueError, "^page_unavailable$"):
+            self.open("b.md", b)
+        for pin in ("", "malformed", None):
+            with self.assertRaises(ValueError):
+                self.open("a.md", pin)
+
+    def test_ambiguous_or_hidden_targets_never_become_links_or_backlinks(self):
+        source = self.write("a.md", "Start", "[[Map|SecretLabel]] [[map]] "
+                            "[[SecretLabel]] [SecretLabel](wiki/other.md)")
+        first = self.write("north/map.md", "Map")
+        second = self.write("south/map.md", "Map", scope="global")
+        private = self.write("other.md", "SecretLabel", "[[a]]", scope="unselected")
+        self.write("unseen.md", "SecretLabel", "[[a]]", privacy="sensitive")
+        page = self.open("a.md", source)
+        self.assertEqual(page["links"], [])
+        self.assertEqual(page["backlinks"], [])
+        self.assertEqual(page["unresolved"], 2)
+        self.assertIn("Unavailable link", page["content"])
+        choices, = page["choices"]
+        self.assertEqual([(item["path"], item["scope"], item["content_sha256"]) for item in choices],
+                         [("wiki/north/map.md", "garden", first), ("wiki/south/map.md", "global", second)])
+        self.assertEqual(self.open("north/map.md", first)["backlinks"], [])
+        self.assertEqual(self.index.search("SecretLabel")["total"], 0)
+        self.assertNotIn("SecretLabel", json.dumps([page, self.index.search()]))
+        with self.assertRaisesRegex(ValueError, "^page_unavailable$"):
+            self.open("other.md", private)
+        # The original reader still opens only one scope and omits unknown targets.
+        pinned = WikiReader(self.root, scope="garden").open_page("wiki/a.md", expected_content_sha256=source)
+        self.assertEqual([i["path"] for i in pinned["links"]], ["wiki/north/map.md"])
+        self.assertNotIn("scope", pinned)
+        self.assertNotIn("Unavailable link", pinned["content"])
+
+    def test_changes_during_projection_cannot_escape_the_snapshot(self):
+        pin = self.write("start.md", "Entry", "[[link]]")
+        for operation in (self.index.search, lambda: self.open("start.md", pin)):
+            self.write("link.md", "Reference", scope="global")
+            read = wiki_reader._read
+
+            def hide(*args):
+                page = read(*args)
+                if page and page.reference["path"] == "wiki/link.md":
+                    self.write("link.md", "No longer visible", privacy="sensitive")
+                return page
+
+            with patch.object(wiki_reader, "_read", hide), self.assertRaisesRegex(ValueError, "page_unavailable"):
+                operation()
+
+    def test_canonically_equivalent_titles_require_a_choice(self):
+        start = self.write("start.md", "Entry", "[[Café]] and [[STRASSE]]")
+        first = self.write("first.md", "Café")
+        self.write("second.md", "Cafe\u0301")
+        street = self.write("third.md", "Straße")
+        page = self.open("start.md", start)
+        self.assertEqual(len(page["choices"][0]), 2)
+        self.assertEqual(self.open("first.md", first)["backlinks"], [])
+        self.assertEqual(self.open("third.md", street)["backlinks"][0]["title"], "Entry")

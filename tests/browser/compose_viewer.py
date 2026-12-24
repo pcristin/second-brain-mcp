@@ -145,6 +145,11 @@ services:
             subprocess.run(["node", Path(__file__).with_name("hosted_viewer.cjs")],
                            input=json.dumps(data), env=dict(os.environ, CHROME_PATH=browser),
                            check=True, text=True, timeout=60)
+            start_viewer('    command: ["--demo", "--browse"]\n')
+            data = dict(url=origin + "/viewer/", key=replacement, browse=True)
+            subprocess.run(["node", Path(__file__).with_name("hosted_viewer.cjs")],
+                           input=json.dumps(data), env=dict(os.environ, CHROME_PATH=browser),
+                           check=True, text=True, timeout=60)
             logs = compose("logs", "--no-color")
             assert key not in logs and replacement not in logs
             assert snapshot(sample) == before

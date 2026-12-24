@@ -114,9 +114,20 @@ def main():
                            text=True, check=True, env=dict(os.environ, CHROME_PATH=browser), timeout=60)
             assert before == snapshot(vault)
         assert not backend.exists() and not list(vault.iterdir())
+        with (
+            (root / "output").open("ab") as log,
+            running([*viewer, "--browse"], log, backend.is_socket, cwd=ROOT, env=env),
+            running(proxy, log, ready, cwd=root),
+        ):
+            before = snapshot(vault)
+            data = dict(url=origin + "/viewer/", key=key, browse=True)
+            subprocess.run(["node", Path(__file__).with_suffix(".cjs")], input=json.dumps(data),
+                           text=True, check=True, env=dict(os.environ, CHROME_PATH=browser), timeout=60)
+            assert before == snapshot(vault)
+        assert not backend.exists() and not list(vault.iterdir())
         assert not (root / "requests.log").read_bytes()
         assert key.encode() not in (root / "output").read_bytes()
-    print("Verified HTTPS sign-in, bookmarked access, read-only source and session revocation.")
+    print("Verified HTTPS sign-in, bookmarked access, search, linked sources and session revocation.")
 
 
 if __name__ == "__main__":

@@ -21,8 +21,8 @@ def _icon(name):
     return f'<svg class="{name}" aria-hidden="true"><use href="#{name}"></use></svg>'
 
 
-def _layout(main, *, reading=False, sign_out=False):
-    logout = ('<form class="logout" method="post" action="/viewer/logout">'
+def _layout(main, *, reading=False, sign_out=False, base="/viewer/"):
+    logout = (f'<form class="logout" method="post" action="{base}logout">'
               '<button type="submit">Sign out</button></form>' if sign_out else "")
     return f"""<!doctype html>
 <html lang="en">
@@ -51,7 +51,7 @@ def message(title, text, *, hosted=False):
 </section>""", sign_out=hosted)
 
 
-def unlock(*, invalid=False, hosted=False):
+def unlock(*, invalid=False, hosted=False, browse=False):
     if hosted:
         title, label, action = "Sign in to your wiki", "Viewer key", "/viewer/open"
         hint = "Use your private viewer key to read the selected citation."
@@ -60,6 +60,13 @@ def unlock(*, invalid=False, hosted=False):
         title, label, action = "Open your citation", "Access code", "/open"
         hint = "Paste the access code from your terminal to read the selected wiki page."
         failure = "That code didn’t match. Check your terminal and try again."
+    submit = "Sign in" if hosted else "Open citation"
+    if browse:
+        if hosted:
+            hint = "Use your private viewer key to search and browse this wiki."
+        else:
+            title, submit = "Open your wiki", "Open wiki"
+            hint = "Paste the access code from your terminal to search and browse this wiki."
     error = f'<p id="code-error" role="alert">{failure}</p>' if invalid else ""
     feedback = ('aria-invalid="true" aria-describedby="code-error expiry"' if invalid
                 else 'aria-describedby="expiry"')
@@ -74,7 +81,7 @@ def unlock(*, invalid=False, hosted=False):
            autocomplete="{'current-password' if hosted else 'one-time-code'}"
            spellcheck="false" autocapitalize="none" autofocus {feedback}>
     {error}
-    <button type="submit">{'Sign in' if hosted else 'Open citation'} {_icon("arrow-right")}</button>
+    <button type="submit">{submit} {_icon("arrow-right")}</button>
   </form>
   <p id="expiry">{_icon("clock-3")}{'Sessions last 10 minutes' if hosted else 'Code expires 10 minutes after launch'}</p>
 </div>
@@ -89,13 +96,16 @@ def _created(value):
     return f'<time datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time>'
 
 
-def citation(page, *, hosted=False):
-    body = render_markdown(page["content"], title=page["title"])
+def citation(page, *, hosted=False, base="/viewer/", back="", related="", links=()):
+    body = render_markdown(page["content"], title=page["title"], links=links)
     status = escape(page["status"].capitalize())
+    route = (f'<a class="back" href="{back}">{_icon("arrow-right")}Back to results</a>' if back else "")
+    scope = f' · {escape(page["scope"])}' if back else ""
     return _layout(f"""<div class="cover">
   <div class="wrap heading">
     <div>
-      <div class="kind">{_icon("file-text")}{escape(page["page_type"])}</div>
+      {route}
+      <div class="kind">{_icon("file-text")}{escape(page["page_type"])}{scope}</div>
       <h1 dir="auto">{escape(page["title"])}</h1>
       <div class="meta"><span class="status">{status}</span>
       {_icon("calendar-days")}{_created(page["created"])}</div>
@@ -104,7 +114,10 @@ def citation(page, *, hosted=False):
   </div>
 </div>
 <div class="wrap columns">
-  <article aria-label="Page text" dir="auto">{body or '<p>This page has no body text.</p>'}</article>
+  <div>
+    <article aria-label="Page text" dir="auto">{body or '<p>This page has no body text.</p>'}</article>
+    {related}
+  </div>
   <aside aria-labelledby="source">
     <h2 id="source">{_icon("badge-check")}Verified source</h2>
     <dl>
@@ -118,4 +131,4 @@ def citation(page, *, hosted=False):
       current page titles or be omitted.</p>
     </details>
   </aside>
-</div>""", reading=True, sign_out=hosted)
+</div>""", reading=True, sign_out=hosted, base=base)

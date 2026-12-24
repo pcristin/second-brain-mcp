@@ -1,7 +1,8 @@
 # Read a citation from another computer
 
 Bookmark `https://reader.example.org/viewer/` and sign in with a dedicated
-viewer key. The viewer serves one citation selected on the server. It needs
+viewer key. By default the viewer serves one citation selected on the server.
+You can also [enable search](#enable-search-and-navigation). It needs
 no MCP installation, provider account or client token.
 
 | Starting point | Setup |
@@ -87,6 +88,37 @@ Run `docker compose up -d --wait` after changing the selection. The browser
 cannot select other files. Anyone with the key can read the selected page.
 Remove the override and run the same command to return to the demo.
 
+### Enable search and navigation
+
+Anyone with the viewer key can browse **every eligible page in the selected
+scopes**, including pages added later. Choose a dedicated copy of the wiki
+if you want a fixed collection. The browser filters only narrow results.
+Linked pages can come from any scope enabled on the server.
+
+For a disposable search demo, use this `compose.override.yaml` with no vault
+mount. If you previously added a private mount, remove it from the override.
+
+```yaml
+services:
+  viewer:
+    command: ["--demo", "--browse"]
+```
+
+Run `docker compose up -d --wait`, then sign in and [try a search](configuration.md#search-and-browse-a-wiki).
+For your own pages use the read-only volume from [the citation example](#use-your-own-citation)
+and replace its command with the following, choosing your exact scope names.
+
+```yaml
+    command: ["--vault", "/vault", "--browse", "--scope", "global", "--scope", "garden"]
+```
+
+With no scope arguments the viewer includes only `global`. Apply the change
+with `docker compose up -d --wait`. For an upgrade, recreate the proxy as
+well with `docker compose up -d --force-recreate --wait` to load the new
+Caddyfile. Bookmark `/viewer/` because result links expire with the session.
+Return to a single citation by restoring the pinned command and recreating
+the viewer. Rotate the key before widening access if you have shared it.
+
 ### Manage access
 
 - One session lasts ten minutes. A new sign-in replaces the previous one.
@@ -137,6 +169,12 @@ Set `--https-origin` to the exact origin such as `https://reader.example.org`
 without a path. Adjust the group if needed. The service uses a temporary
 demo wiki and a private runtime directory. For an existing citation replace
 `--demo` with `--vault`, `--open`, `--sha256` and optionally `--scope`.
+To [enable browsing](#enable-search-and-navigation), use `--demo --browse` or
+`--vault /var/lib/viewer-vault --browse --scope garden` in `ExecStart` and
+keep the HTTPS, socket and key options. On upgrades, install the updated
+nginx snippet as well as the new application files, run
+`sudo systemctl daemon-reload`, restart the viewer and validate and reload
+nginx as below.
 The unit hides home directories and `/srv`. This includes the default
 `~/.local/share/second-brain` vault. For a vault there, either use the
 [Compose read-only mount](#use-your-own-citation) or prepare a dedicated
