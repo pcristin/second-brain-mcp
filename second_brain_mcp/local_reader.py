@@ -3,7 +3,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 
-from .local_reranker import checked_bytes
+from .local_inference import checked_bytes, cpu_session
 from .provider_scheduler import ProviderCallScheduler
 
 SETTING = "SECOND_BRAIN_LOCAL_READER_DIR"
@@ -32,17 +32,10 @@ def load(folder):
         path = Path(folder)
         if path.is_symlink():
             raise ValueError("unexpected local model directory")
-        raw = checked_bytes(path / "model_quantized.onnx", FILES)
         tokenizer = checked_bytes(path / "tokenizer.json", FILES)
-        import onnxruntime as ort
         from tokenizers import Tokenizer
 
-        ort.disable_telemetry_events()
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 2
-        options.inter_op_num_threads = 1
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        session = ort.InferenceSession(raw, options, providers=["CPUExecutionProvider"])
+        session = cpu_session(path / "model_quantized.onnx", FILES)
         encoder = Tokenizer.from_buffer(tokenizer)
         encoder.enable_truncation(max_length=384, stride=88, strategy="only_second")
     except Exception:

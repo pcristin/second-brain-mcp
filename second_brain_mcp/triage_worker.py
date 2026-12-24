@@ -42,6 +42,9 @@ class TriageWorker:
             lane=self.lanes[self.slot%5];self.slot+=1
             selected=self.store.lease(now=now,worker_id=self.worker_id,limit=1,lane=lane)
             if not selected:selected=self.store.lease(now=now,worker_id=self.worker_id,limit=1)
+            if not selected:
+                # The fallback already checked every lane at this instant.
+                break
             jobs.extend(selected)
         return jobs
 

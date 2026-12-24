@@ -109,6 +109,38 @@ uv run --locked python scripts/verify_release_candidate.py --revision HEAD
 The production smoke script requires a service you control and can use
 provider-backed retrieval. The local release checks work with synthetic data.
 
+### Measure worker CPU and server memory
+
+Use the same machine, locked environment and scripts for both revisions.
+Copy the two benchmark scripts into the older checkout if it predates them.
+Run one process at a time. Both scripts create a disposable wiki.
+
+```sh
+.venv/bin/python scripts/benchmark_triage_worker.py --pages 2000 --rounds 7
+.venv/bin/python scripts/benchmark_mcp_memory.py --pages 2000
+```
+
+The worker reports CPU time including Git subprocesses for a new 25-page
+batch, the median for repeated checks of that completed batch and the mean
+cost of five empty polls. It verifies the queue stays empty. These timings
+exclude the worker's sleep intervals.
+
+The Linux memory benchmark creates the MCP app, builds the search index and
+checks a local lookup. The default run measures the app without loading
+models. For the full comparison, install the `local-rerank` extra and point
+`SECOND_BRAIN_LOCAL_RERANK_DIR`, `SECOND_BRAIN_LOCAL_READER_DIR`,
+`SECOND_BRAIN_LOCAL_SEARCH_DIR` and `SECOND_BRAIN_LOCAL_TRANSLATION_DIR`
+at the four pinned model bundles. Allow several GiB of free memory.
+
+```sh
+.venv/bin/python scripts/benchmark_mcp_memory.py --pages 2000 --models
+```
+
+Repeat in fresh processes. Compare warm resident memory (`warm_mib`), model
+load time and median inference time. Check that the output digests match
+on the same hardware. The script starts no HTTP listener and downloads
+no models. Peak process RSS excludes some system memory such as file cache.
+
 ## Continuous integration
 
 [CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and

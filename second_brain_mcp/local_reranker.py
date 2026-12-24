@@ -4,11 +4,11 @@ The application supplies already permitted candidates. This module has no
 access to vault paths, remote clients or the query cache.
 """
 from functools import lru_cache
-import hashlib
 import math
 import os
 from pathlib import Path
 
+from . import local_inference
 from .provider_scheduler import ProviderBusyError, ProviderCallScheduler, ProviderDeadlineError
 from .recall_policy import DEFAULT_RERANK_STAGE_CAP_SECONDS
 from .reranker import RerankResult
@@ -44,28 +44,15 @@ def provider_on_disagreement():
 
 
 def checked_bytes(path, files=None):
-    size, digest = (FILES if files is None else files)[path.name]
-    if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.stat().st_size != size:
-        raise ValueError("missing or unexpected local model asset")
-    raw = path.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != digest:
-        raise ValueError("local model asset digest mismatch")
-    return raw
+    return local_inference.checked_bytes(path, FILES if files is None else files)
 
 
 def _predictor(folder):
-    model = checked_bytes(folder / "model.onnx")
-    tokenizer = checked_bytes(folder / "tokenizer.json")
     import numpy as np
-    import onnxruntime as ort
     from tokenizers import Tokenizer
 
-    ort.disable_telemetry_events()
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    options.inter_op_num_threads = 1
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    session = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"])
+    tokenizer = checked_bytes(folder / "tokenizer.json")
+    session = local_inference.cpu_session(folder / "model.onnx", FILES)
     encoder = Tokenizer.from_buffer(tokenizer)
     encoder.enable_truncation(max_length=256)
     pad = encoder.token_to_id("<pad>") or encoder.token_to_id("[PAD]") or 0

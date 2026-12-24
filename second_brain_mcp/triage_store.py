@@ -104,13 +104,31 @@ class TriageStore:
         data.update({k:row[k] for k in ('job_id','state','lane','not_before','lease_token','lease_until')})
         return data
 
-    def prepare(self,job:dict,baseline_rev:str)->dict:
+    @staticmethod
+    def _job_id(job):
         identity={k:job.get(k,'') for k in ('path','review_id','raw_path','input_fingerprint','catalog_sha256','model','policy_version')}
         if job.get('classification_revision'):identity['classification_revision']=job['classification_revision']
         identity['candidate_fingerprints']=job.get('candidate_fingerprints',job.get('candidate_hashes',{}))
         if not job.get('path','').startswith('reviews/'):
             identity['review_id']=''
-        job_id=sha256(canonical_json(identity).encode())
+        return sha256(canonical_json(identity).encode())
+
+    @contextmanager
+    def reconciliation_lookup(self):
+        """Use one read connection for a batch without holding a writer reservation."""
+        with self.connection() as db:
+            def known(job):
+                # Existing intents are recovered separately using their own receipts.
+                return db.execute("SELECT 1 FROM jobs WHERE job_id=?", (self._job_id(job),)).fetchone() is not None
+
+            def owned(_root, path):
+                row = db.execute("SELECT value FROM state WHERE key=?", ('owned_metadata:' + path,)).fetchone()
+                return json.loads(row[0]) if row else {}
+
+            yield known, owned
+
+    def prepare(self,job:dict,baseline_rev:str)->dict:
+        job_id=self._job_id(job)
         data={**job,'job_id':job_id,'baseline_rev':baseline_rev,'commit_rev':'','attempt_count':0,'passage_results':{},'reason':''}
         with self.transaction() as db:
             db.execute('INSERT OR IGNORE INTO jobs(job_id,data,state,lane,created) VALUES(?,?,?,?,?)',(job_id,canonical_json(data),'awaiting_commit',job.get('lane','fresh'),utcnow().timestamp()))
