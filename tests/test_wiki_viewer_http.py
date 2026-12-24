@@ -198,6 +198,9 @@ class ViewerCommandTests(unittest.TestCase):
         for args, message in [
             (["--demo"], "private terminal"),
             (["--demo", "--scope", "garden"], "--demo on its own"),
+            (["--vault", ".", "--browse", "--open", PATH], "single citation"),
+            (["--vault", ".", "--browse", "--sha256", "0" * 64], "single citation"),
+            (["--vault", ".", "--scope", "garden", "--scope", "other"], "require --browse"),
             (["--vault", ".", "--open", PATH], "--sha256"),
             (["--demo", "--host", "0.0.0.0"], "unrecognized arguments"),
         ]:

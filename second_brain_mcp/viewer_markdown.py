@@ -1,7 +1,7 @@
 """A small, non-recursive Markdown renderer for projected wiki text.
 
-All source text goes through HTML escaping. Only the renderer supplies tags,
-never attributes. Unrecognized syntax (including links) remains plain text.
+All source text goes through HTML escaping. Only the application supplies
+tags and destinations. Unrecognized syntax remains plain text.
 """
 from html import escape
 from itertools import groupby
@@ -9,6 +9,7 @@ import re
 
 
 _STYLE = {"`": "code", "*": "em", "_": "em", "**": "strong", "__": "strong"}
+_TOKEN = re.compile(r"\0([0-9]+)\0")
 # Each span excludes its own delimiter, even on long unmatched runs.
 _INLINE = re.compile(
     r"(`)[^`\n]+`"
@@ -17,17 +18,17 @@ _INLINE = re.compile(
 )
 
 
-def _inline(text: str) -> str:
+def _inline(text: str, *, plain=False) -> str:
     def span(match):
         marker = match[match.lastindex]
         tag = _STYLE[marker]
         value = match[0][len(marker):-len(marker)]
-        return f"<{tag}>{value}</{tag}>"
+        return value if plain else f"<{tag}>{value}</{tag}>"
 
-    return _INLINE.sub(span, escape(text))
+    return _INLINE.sub(span, text if plain else escape(text))
 
 
-def _blocks(content: str, title: str):
+def _blocks(content: str, title: str, labels=()):
     lines = iter(content.splitlines())
     first = True
     for raw in lines:
@@ -37,9 +38,13 @@ def _blocks(content: str, title: str):
             continue
 
         heading = re.fullmatch(r"(#{1,6})[ \t]+(.+)", line)
-        if first and heading and heading[1] == "#" and heading[2] == title:
-            first = False
-            continue
+        if first and heading and heading[1] == "#":
+            initial = heading[2]
+            if labels:
+                initial = _TOKEN.sub(lambda item: labels[int(item[1])][0], initial)
+            if initial == title:
+                first = False
+                continue
         first = False
 
         if fence := re.match(r"`{3,}|~{3,}", line):
@@ -65,10 +70,36 @@ def _blocks(content: str, title: str):
             yield "p", line
 
 
-def render_markdown(content: str, *, title: str) -> str:
+def _preserve_mentions(content, links):
+    # Keep verified mentions separate from Markdown. Even a title containing
+    # formatting or a token-like sequence is displayed as plain text.
+    labels = []
+    if links:
+        chunks, cursor = [], 0
+        content = content.replace("\0", "�")
+        for i, (start, end, url) in enumerate(links):
+            chunks.extend((content[cursor:start], f"\0{i}\0"))
+            labels.append((content[start:end], url))
+            cursor = end
+        content = "".join(chunks) + content[cursor:]
+    return content, labels
+
+
+def markdown_text(content: str, *, title: str, mentions=()) -> str:
+    """Use the renderer's block and span rules for searchable text and snippets."""
+    content, labels = _preserve_mentions(content, mentions)
+    visible = " ".join(text if tag == "pre" else _inline(text, plain=True)
+                       for tag, text in _blocks(content, title, labels))
+    if labels:
+        return _TOKEN.sub(lambda item: labels[int(item[1])][0], visible)
+    return visible
+
+
+def render_markdown(content: str, *, title: str, links=()) -> str:
     """Render the note body, leaving the main heading to the page template."""
+    content, labels = _preserve_mentions(content, links)
     parts = []
-    for tag, group in groupby(_blocks(content, title), key=lambda item: item[0]):
+    for tag, group in groupby(_blocks(content, title, labels), key=lambda item: item[0]):
         lines = (text for _, text in group)
         if tag in {"ul", "ol"}:
             items = "".join(f"<li>{_inline(line)}</li>" for line in lines)
@@ -82,4 +113,14 @@ def render_markdown(content: str, *, title: str) -> str:
             parts.extend("<hr>" for _ in lines)
         elif tag:
             parts.extend(f"<{tag}>{_inline(line)}</{tag}>" for line in lines)
-    return "\n".join(parts)
+    html = "\n".join(parts)
+    if not links:
+        return html
+
+    def insert(match):
+        if match[1] is None:
+            return _TOKEN.sub(lambda item: escape(labels[int(item[1])][0]), match[0])
+        label, url = labels[int(match[1])]
+        return f'<a href="{escape(url)}">{escape(label)}</a>'
+
+    return re.sub(r"<code>.*?</code>|" + _TOKEN.pattern, insert, html, flags=re.DOTALL)

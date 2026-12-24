@@ -1,16 +1,19 @@
-// Called only by hosted_viewer.py with a synthetic key over stdin.
+// The nginx and Caddy fixtures both supply a synthetic key over stdin.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const https = require("node:https");
 const { chromium } = require("playwright-core");
 
-async function exercise(browser, { url, key, previous, digest }) {
+async function exercise(browser, { url, key, previous, digest, browse }) {
   // The test certificate is self-signed and only the fixture URL is allowed.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const allowed = new Set([
     "GET " + url.slice(0, -1), "GET " + url, "POST " + url + "open", "POST " + url + "logout",
   ]);
-  const permitted = request => allowed.has(request.method() + " " + request.url());
+  if (browse) allowed.add("POST " + url + "search");
+  const permitted = request => allowed.has(request.method() + " " + request.url())
+    || (browse && request.method() === "GET" && request.url().startsWith(url)
+        && /^\?v=[a-f0-9]{32}$/.test(request.url().slice(url.length)));
   let unexpected = false;
   context.on("request", request => { if (!permitted(request)) unexpected = true; });
   await context.route("**/*", route => permitted(route.request()) ? route.continue() : route.abort());
@@ -21,7 +24,8 @@ async function exercise(browser, { url, key, previous, digest }) {
   const logout = page.getByRole("button", { name: "Sign out" });
   async function gate() {
     assert.equal(await field.getAttribute("type"), "password");
-    assert.ok(!(await page.content()).includes(digest));
+    if (digest) assert.ok(!(await page.content()).includes(digest));
+    assert.equal(await page.locator("article, form[role=search]").count(), 0);
     assert.equal(await heading.count(), 0);
   }
   async function redirect(action) {
@@ -44,18 +48,40 @@ async function exercise(browser, { url, key, previous, digest }) {
   await gate();
   await field.fill(key);
   await redirect(() => field.press("Enter"));
-  assert.ok(await heading.isVisible());
-  assert.match(await page.locator("blockquote").innerText(), /identify them by touch after dark/);
-  assert.equal(await page.locator("aside code").last().textContent(), digest);
-  assert.equal(await page.locator("a, script, [contenteditable], input:not([type=hidden])").count(), 0);
-  assert.equal(await page.locator("button").count(), 1);
   const [cookie] = await context.cookies(url);
   assert.equal(cookie.name, "__Secure-sb-viewer");
   assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite === "Strict");
   assert.equal(cookie.path, "/viewer/");
   assert.equal((await context.cookies(new URL("/mcp", url).href)).length, 0);
-  await page.goto(url);
-  assert.ok(await heading.isVisible());
+
+  let bookmark = url;
+  let expectedTitle = "Moon garden markers";
+  if (browse) {
+    const query = page.locator("input[type=search]");
+    await query.fill("夜".repeat(60));
+    await query.press("Enter");
+    await page.getByRole("heading", { name: "No pages found" }).waitFor();
+    await query.fill("triangular markers");
+    await query.press("Enter");
+    const entry = page.getByRole("link", { name: "Moon garden markers" });
+    await entry.click();
+    await heading.waitFor();
+    await page.locator("article a").click();
+    expectedTitle = "Field notes from the dusk trial";
+    assert.equal(await page.locator("h1").textContent(), expectedTitle);
+    bookmark = page.url();
+    assert.match(new URL(bookmark).search, /^\?v=[a-f0-9]{32}$/);
+    await page.getByRole("link", { name: "Back to results" }).click();
+    assert.equal(await query.inputValue(), "triangular markers");
+  } else {
+    assert.ok(await heading.isVisible());
+    assert.match(await page.locator("blockquote").innerText(), /identify them by touch after dark/);
+    assert.equal(await page.locator("aside code").last().textContent(), digest);
+    assert.equal(await page.locator("a, script, [contenteditable], input:not([type=hidden])").count(), 0);
+    assert.equal(await page.locator("button").count(), 1);
+  }
+  await page.goto(bookmark);
+  assert.equal(await page.locator("h1").textContent(), expectedTitle);
   // Send the browser session with deliberately invalid requests. Both test
   // proxies listen only on IPv4 loopback. Keep the URL hostname for TLS.
   function probe(method, suffix, origin = new URL(url).origin) {
@@ -71,15 +97,20 @@ async function exercise(browser, { url, key, previous, digest }) {
       request.end();
     });
   }
-  assert.equal(await probe("GET", "", "https://example.invalid"), 403);
+  assert.equal(await probe("GET", new URL(bookmark).search, "https://example.invalid"), 403);
   assert.equal(await probe("POST", "logout", "https://example.invalid"), 403);
   assert.equal(await probe("GET", "?path=other"), 404);
   assert.equal(await probe("POST", "save"), 404);
   await redirect(() => logout.click());
   assert.equal((await context.cookies(url)).length, 0);
   await gate();
+  if (browse) {
+    await page.goto(bookmark);
+    await gate();
+  }
+  // The same bookmark must also stay private when the revoked cookie is replayed.
   await context.addCookies([cookie]);
-  await page.goto(url);
+  await page.goto(bookmark);
   await gate();
   assert.equal(unexpected, false);
 }

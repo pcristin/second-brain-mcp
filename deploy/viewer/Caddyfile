@@ -1,10 +1,10 @@
 {$VIEWER_HOST} {
     redir / /viewer/ 303
     redir /viewer /viewer/ 303
-    @reader path /viewer/ /viewer/open /viewer/logout
+    @reader path /viewer/ /viewer/open /viewer/logout /viewer/search
     handle @reader {
         request_body {
-            max_size 256
+            max_size 4096
         }
         reverse_proxy unix//run/viewer/viewer.sock {
             header_up Host {http.request.hostport}
