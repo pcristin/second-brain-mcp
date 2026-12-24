@@ -83,11 +83,11 @@ the arch to see how many buds have opened since sunset.
 """)
 
     # Both maps have the same title. The walk leaves the choice to the reader.
-    add("projects/north-bed", "Planting map", "project", "2026-04-12", """
+    add("projects/maps/north-bed", "Planting map", "project", "2026-03-12", """
 The north bed runs from the gate to the rain barrel. Moonflowers climb the
 iron arch. Leave a gap beside the barrel for the watering cans.
 """)
-    add("projects/south-bed", "Planting map", "project", "2026-04-13", """
+    add("projects/maps/south-bed", "Planting map", "project", "2026-03-13", """
 The south bed faces the bench. Night phlox fills the front row, with a strip
 of pale gravel between the last plant and the west trellis.
 """)

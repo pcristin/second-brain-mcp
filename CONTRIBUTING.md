@@ -85,9 +85,9 @@ python3 tests/browser/browse_viewer.py
 
 This launches the demo and a temporary scoped citation, checks the source
 in the browser and verifies that restarting invalidates the old access code.
-The browse test follows a decision to its evidence, checks ambiguous links,
-keyboard focus, pagination and mobile layouts, then edits a disposable page
-to exercise recovery.
+The browse test navigates nested folders and dates, follows a decision to its
+evidence, checks ambiguous links, keyboard focus, pagination, high contrast
+and touch layouts, then edits a disposable page to exercise recovery.
 
 The two hosted checks also use Chrome. The first needs nginx and OpenSSL.
 The second requires a local Docker Engine and Compose 2.24.4 or newer.

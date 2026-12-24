@@ -3,6 +3,7 @@ from html import escape
 import re
 
 from .viewer_index import PAGE_SIZE
+from .viewer_library import breadcrumbs, library, pagination
 from .viewer_page import _FOCUS_TAG, _created, _icon, _layout, citation
 from .wiki_reader import _plain
 
@@ -13,7 +14,8 @@ def _select(name, label, options, selected):
         active = " selected" if value == selected else ""
         display = value.capitalize() if name == "kind" else value
         choices.append(f'<option value="{escape(value)}"{active}>{escape(display)}</option>')
-    return f'<label>{label}<select name="{name}">{"".join(choices)}</select></label>'
+    return (f'<label>{label}<span class="select-control">'
+            f'<select name="{name}">{"".join(choices)}</select>{_icon("chevron-down")}</span></label>')
 
 
 def _highlight(text, query):
@@ -36,62 +38,67 @@ def _highlight(text, query):
     return "".join(parts)
 
 
-def _result(row, view, url):
+def _result(row, view, url, number):
     focus = " autofocus" if row["path"] == view.focus else ""
+    excerpt = f'<p dir="auto">{_highlight(row["snippet"], view.query)}</p>' if view.query else ""
     return f"""<li>
-  <div class="stamp">
-    <span>{_icon("file-text")}{escape(row["page_type"].capitalize())}</span>
-    <bdi>{escape(row["scope"])}</bdi>
-  </div>
+  {_icon("file-text")}
   <div class="summary">
-    <h2 dir="auto"><a href="{url}"{focus}>{_highlight(row["title"], view.query)}</a></h2>
-    <p dir="auto">{_highlight(row["snippet"], view.query)}</p>
-    <div class="location">{_created(row["created"])}<code>{escape(row["path"])}</code></div>
+    <h2 dir="auto"><a href="{url}" aria-describedby="path-{number}"{focus}>{_highlight(row["title"], view.query)}</a></h2>
+    {excerpt}
+    <div class="location"><span>{escape(row["page_type"].capitalize())}</span>
+      <bdi>{escape(row["scope"])}</bdi>{_created(row["created"])}<code id="path-{number}">{escape(row["path"])}</code></div>
   </div>
   {_icon("arrow-right")}
 </li>"""
 
 
-def results(base, scopes, view, found, link, paginate):
+def results(base, scopes, view, found, link, target, key):
     page, pages, total = found["page"], found["pages"], found["total"]
     kinds = list(found["types"])
     if view.kind and view.kind not in kinds:
         kinds.append(view.kind)
-    clear = f'<a href="{base}">Clear filters</a>' if view.query or view.scope or view.kind else ""
+    clear = ""
+    if view.query or view.scope or view.kind or view.period:
+        href = target(query="", scope="", kind="", period="") if view.folder else base
+        clear = f'<a href="{href}">Clear filters</a>'
+    label = "Search titles and text" if not view.folder else "Search in this folder"
     form = f"""<div class="cover">
   <div class="wrap finder">
     {_icon("network")}
-    <h1>Search the wiki</h1>
+    <h1>Explore the wiki</h1>
     <form role="search" method="post" action="{base}search" autocomplete="off">
-      <label>Search titles and text
+      <label>{label}
         <input type="search" name="query" maxlength="160" spellcheck="false"
                autocapitalize="none" value="{escape(view.query)}" dir="auto">
       </label>
       {_select("scope", "Scope", scopes, view.scope)}
       {_select("kind", "Type", kinds, view.kind)}
       <button type="submit">Search {_icon("arrow-right")}</button>
+      <input type="hidden" name="view" value="{key}">
     </form>
   </div>
 </div>"""
+    head = breadcrumbs(view, target)
     if not total:
-        tip = ("Try fewer words or choose a different scope or type." if clear
+        tip = ("Try fewer words or remove a filter." if clear
                else "Check that the selected scopes contain pages the viewer can read.")
-        body = f'<div class="empty"><h2>No pages found</h2><p>{tip}</p>{clear}</div>'
+        body = f'<div id="results" tabindex="-1" class="empty"><h2>No pages found</h2><p>{tip}</p>{clear}</div>'
     else:
         start = (page - 1) * PAGE_SIZE + 1
         count = f'{total} page{"s" if total != 1 else ""}'
         if pages > 1:
             count = f'{start}–{start + len(found["items"]) - 1} of {count}'
-        rows = "".join(_result(row, view, link(row)) for row in found["items"])
-        body = f"""<div class="count"><strong>{count}</strong>{clear}</div>
-<ol class="results" data-list="{view.list_id}" start="{start}">{rows}</ol>{_FOCUS_TAG}"""
-        if pages > 1:
-            prev = f'<a rel="prev" href="{paginate(page - 1)}">Previous</a>' if page > 1 else ""
-            nxt = f'<a rel="next" href="{paginate(page + 1)}">Next</a>' if page < pages else ""
-            body += f"""<nav class="pager" aria-label="Results pages">
-  <div>{prev}</div><span>Page {page} of {pages}</span><div>{nxt}</div>
-</nav>"""
-    return _layout(form + f'<div class="wrap listing">{body}</div>', reading=True, sign_out=True, base=base)
+        rows = "".join(_result(row, view, link(row), i) for i, row in enumerate(found["items"], start))
+        head += f'<div class="count">{count}{clear}</div>'
+        body = f"""<ol id="results" tabindex="-1" class="results" data-list="{view.list_id}" start="{start}">
+{rows}</ol>{pagination(base, page, pages, target)}"""
+    listing = f"""<div class="wrap listing">
+<a class="skip" href="#results">Skip to results</a>
+{library(view, found, target)}
+<div class="collection"><div class="trail">{head}</div>{body}</div>
+</div>{_FOCUS_TAG}"""
+    return _layout(form + listing, reading=True, sign_out=True, base=base)
 
 
 def browse_page(base, page, back, link):
@@ -124,7 +131,7 @@ def browse_page(base, page, back, link):
 
 def recovery(base, title, text, back=""):
     target = back or base
-    label = "Back to results" if back else "Search the wiki"
+    label = "Back to results" if back else "Explore the wiki"
     return _layout(f"""<section class="panel">
 <div class="cover">{_icon("network")}</div>
 <div class="prompt"><h1>{title}</h1><p>{text}</p><a href="{target}">{label}</a></div>
