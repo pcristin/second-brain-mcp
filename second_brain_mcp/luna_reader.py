@@ -10,6 +10,7 @@ from . import reasoning_eval_transport as transport
 from .judgment_contracts import STRING, array, enum, obj
 from .provider_scheduler import PROVIDER_CALL_SCHEDULER, ProviderBusyError
 from .read_verification import MAX_DOCUMENT_BYTES, MAX_REQUEST_BYTES
+from .sensitive_material import RESTRICTED_LINE, SECRET
 from .triage_evidence import sensitive_text
 
 MODEL = "gpt-6-luna"
@@ -64,22 +65,12 @@ Next independently identify what was asked. Distinguish actors and objects, ordi
 Compare the proposal to those facts. Every statement must be directly supported by the cited records. Every citation must contribute. Uncited records may contradict the answer but cannot supply missing support. A literal quote may still refer to the wrong subject, condition or time. Select mismatch for any wrong fact or scope. Missing, speculative or ambiguous detail is uncertain.
 Finally, the answer itself must resolve EVERY part of the question. A true but partial answer is incomplete."""
 
-SECRET = re.compile(
-    r"(?i)(?:(?<![a-z0-9])sk-[a-z0-9_-]{20,}|gh[pousr]_[a-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----)"
-)
-
-
 class Withhold(Exception):
     """A semantic or evidence failure must never trigger another provider."""
 
 
 class Unavailable(Exception):
     """No provider decision was obtained."""
-
-
-RESTRICTED_LINE = re.compile(
-    r"""(?im)^[ \t]*["']?(?:privacy["']?[ \t]*:[ \t]*["']?(?:sensitive|private)|trust_zone["']?[ \t]*:[ \t]*["']?protected)\b"""
-)
 
 
 def screened(text):

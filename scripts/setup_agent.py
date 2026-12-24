@@ -69,7 +69,7 @@ async def serve(root: Path, write: bool) -> None:
         await server.run(reader, writer, server.create_initialization_options())
 
 
-async def probe(cmd: list[str], *, write: bool, sample: str | None = None) -> None:
+async def probe(cmd: list[str], *, write: bool, sample: str | None = None) -> str | None:
     from mcp import Client
     from mcp.client.stdio import StdioServerParameters
 
@@ -96,10 +96,12 @@ async def probe(cmd: list[str], *, write: bool, sample: str | None = None) -> No
             raise RuntimeError("The source page did not match the example.")
         print(DECISION)
         print(f"Source: {sample}")
+        return page["content_sha256"]
 
 
 def demo() -> None:
     from second_brain_mcp.server import Vault
+    from second_brain_mcp.wiki_reader import WikiReader
 
     with tempfile.TemporaryDirectory(prefix="second-brain-demo-") as tmp:
         # Isolate the disposable Git identity and hooks from the user's settings.
@@ -111,7 +113,11 @@ def demo() -> None:
         )
         if not saved["commit"]["committed"]:
             raise RuntimeError("Could not commit the synthetic decision.")
-        asyncio.run(probe(command(root), write=False, sample=saved["path"]))
+        digest = asyncio.run(probe(command(root), write=False, sample=saved["path"]))
+        page = WikiReader(root).open_page(saved["path"], expected_content_sha256=digest)
+        if DECISION not in page["content"]:
+            raise RuntimeError("The local reader could not verify the demo decision.")
+        print("The local wiki reader verified the same citation.")
     print("Verified read-only MCP recall. Temporary vault removed.")
 
 

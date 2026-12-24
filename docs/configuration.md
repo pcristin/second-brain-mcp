@@ -35,6 +35,51 @@ can send selected queries and eligible content to that provider. Review the
 data boundary before enabling semantic retrieval, triage or external evaluation.
 The release checks use fixtures and temporary vaults.
 
+## Read a wiki citation offline
+
+The vault owner can use Python 3.12 on a POSIX system to check a decision
+from the checkout. Supply the real vault directory, including on a read-only
+mount. Each invocation scans the wiki in memory. It leaves Git, pending
+operations, indexes and metrics alone. It starts no server or provider.
+
+```sh
+python3 scripts/read_wiki.py --vault "$SECOND_BRAIN_ROOT" --search "Moon garden markers"
+```
+
+Omit `--search` to list pages. Add `--scope garden` to both commands for
+a project. The default `global` matches global and legacy unscoped pages
+only. Search matches a substring of the title or displayed body, ignoring case.
+
+To verify an agent's citation, copy its `path` and `content_sha256` into the
+prompts. You can also use the path and digest from a search result.
+
+```sh
+printf 'Wiki path  '
+IFS= read -r page
+printf 'SHA-256  '
+IFS= read -r digest
+python3 scripts/read_wiki.py --vault "$SECOND_BRAIN_ROOT" --open "$page" --sha256 "$digest"
+```
+
+The digest covers the original file bytes, including front matter and line
+endings. The reader checks the current file and never retrieves old revisions.
+If it changed, check the new result before opening it. An unavailable page
+may have moved, become restricted or belong to another scope.
+
+The reader displays the Markdown body as terminal text. It omits front
+matter and replaces recognized wiki links and simple inline links with
+the titles of uniquely matched visible pages. Unresolved links contribute
+no title or destination. Links and backlinks carry their own digests.
+Ordinary prose in an allowed page remains visible. Keep the output private.
+
+Only regular UTF-8 Markdown files up to 1 MiB under `wiki/` qualify. The
+reader requires unambiguous [front matter](../schema.md) with explicit
+`personal` or `public` privacy and canonical or reviewed trust. Sources
+require `trust_zone: reviewed`. It skips pages awaiting review, retractions,
+protected pages including people and goals, sensitive material, hidden
+directories, symlinks and hard links. It builds its own listing because
+wiki indexes, activity logs and generated navigation can name hidden pages.
+
 ## Checking an OAuth connection
 
 Keep the private OAuth database outside the application checkout. Preserve

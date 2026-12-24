@@ -138,6 +138,17 @@ Find the decision in `recommended_context` and pass its `path` to `read_page`
 to check the original wording. Your assistant can now answer the question
 above and cite the decision.
 
+**Check the citation yourself.** From the checkout, search your vault without
+starting the server or updating the index.
+
+```sh
+python3 scripts/read_wiki.py --vault "$SECOND_BRAIN_ROOT" --search "Moon garden markers"
+```
+
+Use the [local reader](docs/configuration.md#read-a-wiki-citation-offline)
+with the path and SHA-256 from the citation to open that exact revision. If
+the page has changed, the reader asks you to check the new digest.
+
 ## Architecture
 
 Both transports use the same tool catalog and vault. In stdio mode, the

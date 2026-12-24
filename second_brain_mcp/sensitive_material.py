@@ -5,6 +5,13 @@ Allowlisting an assignment never suppresses independent credential/key matches.
 """
 import re
 
+SECRET = re.compile(
+    r"(?i)(?:(?<![a-z0-9])sk-[a-z0-9_-]{20,}|gh[pousr]_[a-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----)"
+)
+RESTRICTED_LINE = re.compile(
+    r"""(?im)^[ \t]*["']?(?:privacy["']?[ \t]*:[ \t]*["']?(?:sensitive|private)|trust_zone["']?[ \t]*:[ \t]*["']?protected)\b"""
+)
+
 PLACEHOLDERS = frozenset({'test', 'example', 'dummy', '<redacted>', '[redacted]'})
 TOKEN_RE = re.compile(r'AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}', re.I)
 PRIVATE_KEY_RE = re.compile(
