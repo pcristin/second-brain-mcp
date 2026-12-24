@@ -33,6 +33,9 @@ services:
   proxy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
+    # Connect using the socket's group permissions, even with DAC override disabled.
+    group_add: ["10001"]
+    cap_drop: [DAC_OVERRIDE]
     depends_on:
       viewer:
         condition: service_healthy

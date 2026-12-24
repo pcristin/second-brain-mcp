@@ -14,6 +14,8 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+from wiki_viewer import snapshot
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -111,6 +113,7 @@ services:
                 entry.chmod(0o755)
             page.chmod(0o644)
             digest = hashlib.sha256(page.read_bytes()).hexdigest()
+            before = snapshot(sample)
             override.write_text(override.read_text().replace("  proxy:", f"""
     command: ["--vault", "/vault", "--open", "{path}", "--sha256", "{digest}"]
     volumes:
@@ -124,6 +127,10 @@ services:
             check_isolation(json.loads(compose("config", "--format", "json")), project, port)
             compose("up", "--detach", "--wait")
             wait_for_gate(port)
+            # Check the effective mount in the running container, even when the
+            # test user would also lack write access from Unix permissions.
+            compose("exec", "-T", "--user", "10001:10001", "viewer", "python", "-I", "-c",
+                    "import os; assert os.statvfs('/vault/wiki').f_flag & os.ST_RDONLY")
             replacement = read_key()
             assert replacement != key
             data = dict(url=origin + "/viewer/", key=replacement, previous=key, digest=digest)
@@ -132,6 +139,7 @@ services:
                            check=True, text=True, timeout=60)
             logs = compose("logs", "--no-color")
             assert key not in logs and replacement not in logs
+            assert snapshot(sample) == before
         finally:
             compose("down", "--volumes", "--timeout", "5")
     print("Verified sign-in, read-only access and logout through Compose and Caddy.")

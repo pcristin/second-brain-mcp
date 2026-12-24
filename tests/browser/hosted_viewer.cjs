@@ -1,6 +1,7 @@
 // Called only by hosted_viewer.py with a synthetic key over stdin.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const https = require("node:https");
 const { chromium } = require("playwright-core");
 
 async function exercise(browser, { url, key, previous, digest }) {
@@ -55,11 +56,25 @@ async function exercise(browser, { url, key, previous, digest }) {
   assert.equal((await context.cookies(new URL("/mcp", url).href)).length, 0);
   await page.goto(url);
   assert.ok(await heading.isVisible());
-  const foreign = { headers: { Origin: "https://example.invalid" }, maxRedirects: 0 };
-  assert.equal((await context.request.get(url, foreign)).status(), 403);
-  assert.equal((await context.request.post(url + "logout", foreign)).status(), 403);
-  assert.equal((await context.request.get(url + "?path=other")).status(), 404);
-  assert.equal((await context.request.post(url + "save", { maxRedirects: 0 })).status(), 404);
+  // Send the browser session with deliberately invalid requests. Both test
+  // proxies listen only on IPv4 loopback. Keep the URL hostname for TLS.
+  function probe(method, suffix, origin = new URL(url).origin) {
+    const headers = { Origin: origin, Cookie: cookie.name + "=" + cookie.value };
+    return new Promise((resolve, reject) => {
+      const request = https.request(url + suffix, {
+        method, headers, family: 4, agent: false, rejectUnauthorized: false,
+      }, response => {
+        response.resume();
+        response.on("end", () => resolve(response.statusCode));
+      });
+      request.on("error", reject);
+      request.end();
+    });
+  }
+  assert.equal(await probe("GET", "", "https://example.invalid"), 403);
+  assert.equal(await probe("POST", "logout", "https://example.invalid"), 403);
+  assert.equal(await probe("GET", "?path=other"), 404);
+  assert.equal(await probe("POST", "save"), 404);
   await redirect(() => logout.click());
   assert.equal((await context.cookies(url)).length, 0);
   await gate();

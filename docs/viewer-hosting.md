@@ -134,8 +134,16 @@ Set `--https-origin` to the exact origin such as `https://reader.example.org`
 without a path. Adjust the group if needed. The service uses a temporary
 demo wiki and a private runtime directory. For an existing citation replace
 `--demo` with `--vault`, `--open`, `--sha256` and optionally `--scope`.
-Give the service read-only access to only the intended wiki. The example
-unit hides home directories and `/srv`.
+The unit hides home directories and `/srv`. This includes the default
+`~/.local/share/second-brain` vault. For a vault there, either use the
+[Compose read-only mount](#use-your-own-citation) or prepare a dedicated
+copy of the intended wiki at `/var/lib/viewer-vault/wiki` and set
+`--vault /var/lib/viewer-vault`. Keep the same relative path and exact file
+bytes. Give a dedicated read-only group directory traversal and file read
+access to that copy, then add `SupplementaryGroups=` with that group's name
+to the unit's `[Service]` section. Keep the proxy group out of the vault.
+The viewer verifies the copy. Refresh it and check the new digest when the
+original changes.
 
 Add this once inside nginx's `http` block.
 

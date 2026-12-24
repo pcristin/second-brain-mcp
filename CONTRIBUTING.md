@@ -110,7 +110,10 @@ provider-backed retrieval. The local release checks work with synthetic data.
 [CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and
 manual runs from the Actions tab. It verifies the checked-out commit (the
 proposed merge on a pull request), runs the Node.js adapter tests and checks
-the disposable agent demo and the local viewer in Chrome.
+the disposable agent demo. Chrome tests exercise the local viewer, an HTTPS
+site using nginx and OpenSSL, and a fresh Caddy installation with Docker
+Engine and Compose 2.24.4 or newer. The hosted tests use local certificates
+and the Compose test verifies that the running wiki mount is read-only.
 A separate job scans the checkout and full Git history with Gitleaks. Both
 jobs have read-only access and require no vault, provider keys or live service.
 
