@@ -6,10 +6,13 @@ import os
 import socket
 import subprocess
 from pathlib import Path
-from .project_catalog import sha256
-from .triage_evidence import build_triage_bundle,exact_review_block,safe_evidence_path
+from .project_catalog import load_project_catalog, sha256
+from .triage_evidence import build_triage_bundle,exact_review_block,safe_evidence_path,triage_inputs
 from .triage_store import TriageStore
 from .reviews import review_items,review_provenance
+
+_EXCLUDED = {'private_input', 'sensitive_input', 'protected_content', 'project_definition'}
+
 
 class CommitReceipt(dict):
     """Keep classification outside the existing serialized commit contract."""
@@ -75,7 +78,7 @@ def stage_saved_inputs(vault,paths:list[str],*,baseline_rev:str,origin:str='user
     for path,rid in selections:
         # A source summary uses its retained archive, but does not classify the review boilerplate.
         bundle=build_triage_bundle(vault,path,review_id=rid if path.startswith('reviews/') else '')
-        blocked=[r for r in bundle['reasons'] if r in {'private_input','sensitive_input','protected_content','project_definition','index_or_log'}]
+        blocked = [r for r in bundle['reasons'] if r in _EXCLUDED or r == 'index_or_log']
         if blocked:
             intents.append({'state':'skipped','reason':blocked[0],'path':path});continue
         job={k:bundle[k] for k in ('path','byte_sha256','input_fingerprint','catalog_sha256','model','policy_version','raw_path','source_hashes','candidate_hashes','candidate_fingerprints')}
@@ -150,7 +153,9 @@ def reconcile_saved_inputs(vault,*,cursor:str='',limit:int=500)->dict:
             store.activate(job['job_id'],head);activated+=1
         # Unproven intents remain non-leaseable: the saving transaction may still
         # be between preparation and commit. Only a persistence receipt activates.
-    candidates=sorted(p.relative_to(vault.root).as_posix() for p in (vault.root/'wiki').rglob('*.md') if not p.is_symlink() and p.name!='index.md' and p.relative_to(vault.root).as_posix()!='wiki/log.md')
+    from .triage_snapshot import wiki_metadata
+    snapshot = wiki_metadata(vault.root)
+    candidates = [path for path in snapshot if not path.endswith('/index.md') and path != 'wiki/log.md']
     review_path=vault.root/'reviews/inbox.md'; review_bindings={}
     if review_path.is_file():
         review_text=review_path.read_text()
@@ -169,20 +174,42 @@ def reconcile_saved_inputs(vault,*,cursor:str='',limit:int=500)->dict:
             except (ValueError,TypeError):continue
     candidates=sorted(p for p in candidates if p>cursor)
     processed=candidates[:limit]
-    for selection in processed:
-        path,separator,selector=selection.partition('#')
-        rid=selector if separator else review_bindings.get(path,'')
-        try:
-            raw=(vault.root/path).read_bytes()
-            if not _committed(vault.root,{path:sha256(raw)},head):continue
-            bundle=build_triage_bundle(vault,path,review_id=rid)
-            if any(r in bundle['reasons'] for r in {'private_input','sensitive_input','protected_content','project_definition'}):continue
-            if not _committed(vault.root,bundle['source_hashes'],head):continue
-            job={k:bundle[k] for k in ('path','byte_sha256','input_fingerprint','catalog_sha256','model','policy_version','raw_path','source_hashes','candidate_hashes','candidate_fingerprints')}
-            job.update(review_id=rid,privacy=bundle['metadata'].get('privacy','personal'),lane='backlog')
-            intent=store.prepare(job,baseline_rev=head)
-            if intent['state']=='awaiting_commit':store.activate(intent['job_id'],head);activated+=1
-        except (OSError,ValueError,UnicodeError):continue
+    catalog = None
+    with store.reconciliation_lookup() as (known, read_owned):
+        for selection in processed:
+            path, separator, selector = selection.partition('#')
+            rid = selector if separator else review_bindings.get(path, '')
+            try:
+                # Bind the page to a Git receipt before following archive pointers.
+                record = snapshot.get(path)
+                digest = record['sha256'] if record else sha256(safe_evidence_path(vault.root, path).read_bytes())
+                if not _committed(vault.root, {path: digest}, head):
+                    continue
+                if catalog is None:
+                    catalog = load_project_catalog(vault.root, snapshot=snapshot)
+                # Reconcile identities only. The worker builds fresh requests at dispatch.
+                inputs = triage_inputs(vault, path, review_id=rid, expected_digest=digest,
+                                       snapshot=snapshot, catalog=catalog, owned=read_owned)
+                if _EXCLUDED.intersection(inputs['reasons']) or known(inputs):
+                    continue
+                # Recheck the source without interpreting a changed archive pointer.
+                if sha256(safe_evidence_path(vault.root, path).read_bytes()) != digest:
+                    continue
+                if not _committed(vault.root, inputs['source_hashes'], head):
+                    continue
+                job = {k: inputs[k] for k in ('path', 'byte_sha256', 'input_fingerprint', 'catalog_sha256',
+                                             'model', 'policy_version', 'raw_path', 'source_hashes',
+                                             'candidate_hashes', 'candidate_fingerprints')}
+                job.update(review_id=rid, privacy=inputs['metadata'].get('privacy','personal'), lane='backlog')
+                intent = store.prepare(job, baseline_rev=head)
+                # A concurrent save can win the INSERT. Its own baseline and
+                # sources must be proven by intent recovery before activation.
+                if (intent['state'] == 'awaiting_commit' and intent['baseline_rev'] == head
+                        and intent['source_hashes'] == inputs['source_hashes']):
+                    store.activate(intent['job_id'], head)
+                    activated += 1
+            except (OSError, ValueError, UnicodeError):
+                continue
     if activated:wake_triage_worker(vault.root)
     return {'examined':len(processed),'activated':activated,'next_cursor':processed[-1] if processed and len(candidates)>limit else ''}
 

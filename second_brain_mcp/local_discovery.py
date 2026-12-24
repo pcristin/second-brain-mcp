@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import answer_selection
-from .local_reranker import checked_bytes
+from .local_inference import checked_bytes, cpu_session
 from .provider_scheduler import ProviderCallScheduler
 
 SETTING = "SECOND_BRAIN_LOCAL_SEARCH_DIR"
@@ -34,21 +34,14 @@ def directory():
 @lru_cache(maxsize=1)
 def load(folder):
     try:
-        import onnxruntime as ort
         from tokenizers import Tokenizer
 
         path = Path(folder)
         if path.is_symlink():
             return None
-        raw = checked_bytes(path / "model_quantized.onnx", FILES)
         tok = Tokenizer.from_buffer(checked_bytes(path / "tokenizer.json", FILES))
         tok.enable_truncation(max_length=160)
-        ort.disable_telemetry_events()
-        opt = ort.SessionOptions()
-        opt.intra_op_num_threads = 2
-        opt.inter_op_num_threads = 1
-        opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        session = ort.InferenceSession(raw, opt, providers=["CPUExecutionProvider"])
+        session = cpu_session(path / "model_quantized.onnx", FILES)
         return session, tok
     except Exception:  # noqa: BLE001 - optional native libraries have independent error types
         return None

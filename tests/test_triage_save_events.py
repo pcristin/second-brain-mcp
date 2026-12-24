@@ -101,6 +101,28 @@ class SaveEventTests(GitVaultTestCase):
         self.assertEqual(result['classification']['status'],'queued')
         self.assertEqual(self.git('ls-files',result['raw_path']),'')
 
+    def test_reconciliation_detects_ignored_archive_changes_at_same_head(self):
+        from second_brain_mcp.triage_save_events import reconcile_saved_inputs
+        self.write('.gitignore', 'raw/sources/\n.second-brain-state/\n')
+        self.git('add', '.gitignore')
+        self.git('commit', '-qm', 'ignore archive bodies')
+        result = self.vault.ingest_source('Archive', 'Original external evidence.')
+        self.assertEqual(reconcile_saved_inputs(self.vault)['activated'], 0)
+        raw = self.root / result['raw_path']
+        raw.write_bytes(raw.read_bytes().replace(b'Original', b'Changed'))
+        self.assertEqual(reconcile_saved_inputs(self.vault)['activated'], 1)
+        current, = self.store.jobs('ready', path=result['summary_path'])
+        self.assertEqual(current['source_hashes'][result['raw_path']], self.hash(result['raw_path']))
+
+    def test_matching_backlog_cannot_bypass_pending_intent_ancestry(self):
+        from second_brain_mcp.triage_save_events import stage_saved_inputs, reconcile_saved_inputs
+        self.write('wiki/one.md', 'Committed version.')
+        self.git('add', 'wiki')
+        self.git('commit', '-qm', 'fixture')
+        stage_saved_inputs(self.vault, ['wiki/one.md'], baseline_rev='f' * 40)
+        self.assertEqual(reconcile_saved_inputs(self.vault)['activated'], 0)
+        self.assertEqual(len(self.store.jobs('awaiting_commit')), 1)
+
     def test_capture_records_original_without_generated_classification(self):
         vault=Vault(self.root,write_enabled=True,triage_config=TriageConfig(enabled=True))
         result=vault.capture_memory(content='Alpha project context.',intent='remember project',purpose='record')

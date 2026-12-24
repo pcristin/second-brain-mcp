@@ -97,9 +97,14 @@ def _lifecycle(meta):
     return result
 
 
-def build_triage_bundle(vault,path:str,*,review_id:str='')->dict:
+def triage_inputs(vault, path, *, review_id='', expected_digest=None,
+                  snapshot=None, catalog=None, owned=owned_metadata_for):
+    """Collect a job's exact evidence identity before building provider requests."""
     root=vault.root
     raw=safe_evidence_path(root,path).read_bytes();text=raw.decode('utf-8')
+    digest = sha256(raw)
+    if expected_digest is not None and digest != expected_digest:
+        raise ValueError('stale_source')
     meta=parse_frontmatter(text) or {};reasons=[]
     review_selector=review_id if path.startswith('reviews/') else ''
     entry=exact_review_block(text,review_selector) if review_selector else text
@@ -112,9 +117,12 @@ def build_triage_bundle(vault,path:str,*,review_id:str='')->dict:
     if meta.get('entity_kind')=='project_definition':reasons.append('project_definition')
     if path.endswith('/index.md') or path=='wiki/log.md':reasons.append('index_or_log')
     from .triage_snapshot import wiki_metadata
-    snapshot=wiki_metadata(root)
-    catalog=load_project_catalog(root,snapshot=snapshot)
-    source_hashes={path:sha256(raw)};raw_path='';evidence=decision_input_bytes(entry.encode(),owned_metadata=owned_metadata_for(root,path))
+    if snapshot is None:
+        snapshot = wiki_metadata(root)
+    if catalog is None:
+        catalog = load_project_catalog(root, snapshot=snapshot)
+    page = decision_input_bytes(entry.encode(), owned_metadata=owned(root, path))
+    source_hashes={path:digest};raw_path='';evidence=page
     reference=meta.get('source_ref','')
     if isinstance(reference,str) and reference.startswith('raw/'):
         raw_path=reference
@@ -142,17 +150,43 @@ def build_triage_bundle(vault,path:str,*,review_id:str='')->dict:
             relevant=(scope not in {'','general','global'} and other_meta.get('scope')==scope) or (bool(title) and other_meta.get('title')==title)
             if not relevant:continue
             relevant_count+=1
+            # Only two candidates can be sent. A third relevant page already
+            # proves incomplete coverage, regardless of any later matches.
+            if len(candidates) == 2:
+                break
             if other_meta.get('privacy','personal') not in {'personal','public'} or is_protected_memory(other_path,other_meta):
                 continue
             if not can_influence_default_recall(trust_zone_for_path(other_path,other_meta)):continue
             if record['size']>4096:continue
-            if len(candidates)<2:
-                other_raw=safe_evidence_path(root,other_path).read_bytes();other_text=other_raw.decode()
-                if sensitive_text(other_text):reasons.append('sensitive_input');continue
-                candidate_input=decision_input_bytes(other_raw,owned_metadata=owned_metadata_for(root,other_path))
-                candidates.append({'path':other_path,'sha256':sha256(other_raw),'input_fingerprint':sha256(candidate_input),'text':candidate_input.decode(),'metadata':other_meta,'handled':other_meta.get('status') in {'done','resolved','archived'},'evidence_equal':candidate_input==evidence and all(other_meta.get(k,'')==meta.get(k,'') for k in ('scope','type','trust_zone','speaker','speaker_role','source_uri','valid_from','valid_until'))})
+            other_raw=safe_evidence_path(root,other_path).read_bytes();other_text=other_raw.decode()
+            if sensitive_text(other_text):reasons.append('sensitive_input');continue
+            candidate_input=decision_input_bytes(other_raw,owned_metadata=owned(root,other_path))
+            candidates.append({'path':other_path,'sha256':sha256(other_raw),'input_fingerprint':sha256(candidate_input),'text':candidate_input.decode(),'metadata':other_meta,'handled':other_meta.get('status') in {'done','resolved','archived'},'evidence_equal':candidate_input==evidence and all(other_meta.get(k,'')==meta.get(k,'') for k in ('scope','type','trust_zone','speaker','speaker_role','source_uri','valid_from','valid_until'))})
         except (OSError,ValueError,UnicodeError):continue
     if sensitive_text(text) or sensitive_text(evidence.decode('utf-8')) or sensitive_text(canonical_json(catalog['projects'])):reasons.append('sensitive_input')
+    fingerprint = sha256(canonical_json({
+        'page': sha256(page), 'raw_sha256': source_hashes.get(raw_path, '')
+    }).encode())
+    return {
+        'path': path, 'review_id': review_id, 'raw_path': raw_path, 'byte_sha256': source_hashes[path],
+        'input_fingerprint': fingerprint, 'catalog_sha256': catalog['catalog_sha256'],
+        'catalog': catalog, 'source_hashes': source_hashes,
+        'candidate_hashes': {c['path']: c['sha256'] for c in candidates},
+        'candidate_fingerprints': {c['path']: c['input_fingerprint'] for c in candidates},
+        'candidates': candidates, 'metadata': meta, 'candidate_coverage_complete': relevant_count == len(candidates),
+        'model': vault.triage_config.model, 'policy_version': 'jev-project-v2',
+        'reasons': reasons, 'evidence': evidence,
+    }
+
+
+def build_triage_bundle(vault, path: str, *, review_id: str = '') -> dict:
+    inputs = triage_inputs(vault, path, review_id=review_id)
+    root = vault.root
+    evidence = inputs.pop('evidence')
+    reasons = inputs['reasons']
+    meta, catalog = inputs['metadata'], inputs['catalog']
+    candidates, source_hashes = inputs['candidates'], inputs['source_hashes']
+    title = str(meta.get('title', ''))
     projects=catalog['projects'][:252]
     catalog_complete=len(projects)==len(catalog['projects']) and not catalog['warnings']
     criteria={p['project_id']:{'name':p['name'],'description':p['description'],'aliases':p['aliases'],'status':p['status']} for p in projects}
@@ -180,7 +214,13 @@ def build_triage_bundle(vault,path:str,*,review_id:str='')->dict:
         if len(encoded)>48*1024 or state_size>24*1024:
             reasons.append('context_incomplete');continue
         requests.append({'request_key':sha256(canonical_json({'request_sha256':sha256(encoded),'source_hashes':source_hashes,'start':passage['start'],'end':passage['end'],'catalog_sha256':catalog['catalog_sha256']}).encode()),'state':state,'questions':questions,'estimated_tokens':len(encoded)+2048,'passage_start':passage['start'],'passage_end':passage['end']})
-    fingerprint=sha256(canonical_json({'page':input_fingerprint(entry.encode(),owned_metadata=owned_metadata_for(root,path)),'raw_sha256':source_hashes.get(raw_path,'')}).encode())
     from .memory_taxonomy import proposed_tags
     from .triage_taxonomy import manual_taxonomy_fields
-    return {'taxonomy_proposals':proposed_tags(title,evidence.decode(),meta),'path':path,'review_id':review_id,'raw_path':raw_path,'byte_sha256':sha256(raw),'input_fingerprint':fingerprint,'catalog_sha256':catalog['catalog_sha256'],'catalog':catalog,'source_hashes':source_hashes,'candidate_hashes':{c['path']:c['sha256'] for c in candidates},'candidate_fingerprints':{c['path']:c['input_fingerprint'] for c in candidates},'candidates':candidates,'metadata':meta,'manual_taxonomy_fields':manual_taxonomy_fields(root,path,meta),'provenance':provenance,'lifecycle':lifecycle,'passages':passages,'requests':requests,'questions':questions,'coverage':{'examined_bytes':0,'total_bytes':len(evidence),'complete':not reasons and len(requests)==len(passages)},'catalog_complete':catalog_complete,'candidate_coverage_complete':relevant_count==len(candidates),'model':vault.triage_config.model,'policy_version':'jev-project-v2','reasons':sorted(set(reasons))}
+    return {
+        **inputs, 'taxonomy_proposals': proposed_tags(title, evidence.decode(), meta),
+        'manual_taxonomy_fields': manual_taxonomy_fields(root, path, meta), 'provenance': provenance,
+        'lifecycle': lifecycle, 'passages': passages, 'requests': requests, 'questions': questions,
+        'coverage': {'examined_bytes': 0, 'total_bytes': len(evidence),
+                     'complete': not reasons and len(requests) == len(passages)},
+        'catalog_complete': catalog_complete, 'reasons': sorted(set(reasons)),
+    }

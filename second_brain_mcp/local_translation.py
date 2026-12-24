@@ -7,7 +7,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from .local_reranker import checked_bytes
+from .local_inference import checked_bytes, cpu_session
 from .provider_scheduler import ProviderCallScheduler
 from .retrieval import search_terms
 
@@ -35,7 +35,6 @@ def directory():
 @lru_cache(maxsize=1)
 def load(folder):
     try:
-        import onnxruntime as ort
         from tokenizers import Tokenizer
 
         path = Path(folder)
@@ -47,20 +46,10 @@ def load(folder):
         config["normalizer"] = {"type": "NFKC"}
         config["model"]["unk_id"] = 1
         tokenizer = Tokenizer.from_str(json.dumps(config))
-        ort.disable_telemetry_events()
-        opt = ort.SessionOptions()
-        opt.intra_op_num_threads = 1
-        opt.inter_op_num_threads = 1
-        opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
-
-        def session(name):
-            raw = checked_bytes(path / name, FILES)
-            return ort.InferenceSession(raw, opt, providers=["CPUExecutionProvider"])
-
         return (
             tokenizer,
-            session("encoder_model_quantized.onnx"),
-            session("decoder_model_merged_quantized.onnx"),
+            cpu_session(path / "encoder_model_quantized.onnx", FILES, threads=1),
+            cpu_session(path / "decoder_model_merged_quantized.onnx", FILES, threads=1),
         )
     except Exception:  # noqa: BLE001 - optional native libraries have independent error types
         return None
