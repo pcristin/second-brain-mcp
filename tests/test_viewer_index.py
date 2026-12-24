@@ -18,11 +18,12 @@ class ViewerIndexTests(unittest.TestCase):
         (self.root / "wiki").mkdir()
         self.index = ViewerIndex(self.root, ("garden", "global"))
 
-    def write(self, name, title, body="", *, kind="decision", scope="garden", privacy="personal"):
+    def write(self, name, title, body="", *, kind="decision", scope="garden", privacy="personal", created=None):
         page = self.root / "wiki" / name
         page.parent.mkdir(parents=True, exist_ok=True)
         scope_line = f"scope: {scope}\n" if scope is not None else ""
-        page.write_text(f"---\ntitle: {title}\ntype: {kind}\nprivacy: {privacy}\n{scope_line}"
+        date_line = f"created: {created}\n" if created is not None else ""
+        page.write_text(f"---\ntitle: {title}\ntype: {kind}\nprivacy: {privacy}\n{scope_line}{date_line}"
                         f"status: active\n---\n# {title}\n\n{body}\n", encoding="utf-8")
         return hashlib.sha256(page.read_bytes()).hexdigest()
 
@@ -66,6 +67,95 @@ class ViewerIndexTests(unittest.TestCase):
         self.write("link.md", "Walk", "See [[guide|private caption]].")
         self.assertEqual(self.index.search("ЛУННЫЙ САД")["total"], 2)
         self.assertEqual(self.index.search("private caption")["total"], 0)
+
+    def test_browse_counts_exact_subtrees_and_only_eligible_dates(self):
+        empty = self.index.search(browse=True)
+        self.assertEqual(empty["folders"], {(): 0})
+        self.assertEqual(empty["periods"], {"": 0})
+        self.write("readme.md", "Read me")
+        self.write("beds/plot.md", "Plot", created="2024-02-29")
+        self.write("beds/夏/2025-08-03-sow.md", "Sow")
+        self.write("bedsides/plot.md", "Different folder", created="2025-02-29")
+        self.write("Beds/plot.md", "Different case", created="2025-13-01")
+        self.write("private/only.md", "Hidden", privacy="sensitive", created="1990-01-01")
+        self.write("beds/draft/x.md", "Outside", scope="elsewhere", created="1991-01-01")
+        self.write("generated/index.md", "Index", created="1992-01-01")
+        result = self.index.search(browse=True)
+        self.assertEqual(result["folders"], {(): 5, ("beds",): 2, ("beds", "夏"): 1,
+                                             ("bedsides",): 1, ("Beds",): 1})
+        self.assertEqual(result["periods"], {"": 5, "undated": 3, "2024": 1, "2024-02": 1,
+                                             "2025": 1, "2025-08": 1})
+        self.assertEqual(self.index.search(folder=("beds",))["total"], 2)
+        self.assertEqual(self.index.search(folder=("beds", "夏"))["items"][0]["title"], "Sow")
+        self.assertEqual(self.index.search(period="undated")["total"], 3)
+        for name in ("private", "missing"):
+            result = self.index.search(folder=(name,), browse=True)
+            self.assertEqual(result["total"], 0)
+            self.assertNotIn((name,), result["folders"])
+            self.assertFalse(any(result["periods"].values()))
+
+    def test_each_count_preserves_the_other_selected_filters(self):
+        self.write("a/one.md", "Gloves", created="2024-03-16")
+        self.write("a/bed/two.md", "Field tests", "We used gloves.", created="2024-03-02")
+        self.write("a/three.md", "Gloves", created="2024-04-02")
+        self.write("a/four.md", "Gloves")
+        self.write("b/five.md", "Gloves", created="2024-03-30")
+        self.write("c/six.md", "Gloves", created="2024-03-04", scope="global")
+        self.write("d/seven.md", "Gloves", created="2024-03-01", kind="idea")
+        self.write("e/eight.md", "Mitts", created="2025-03-01")
+        criteria = dict(folder=("a",), kind="decision", scope="garden", browse=True)
+        result = self.index.search("gloves", period="2024-03", **criteria)
+        self.assertEqual([x["title"] for x in result["items"]], ["Gloves", "Field tests"])
+        self.assertEqual(result["folders"], {(): 3, ("a",): 2, ("a", "bed"): 1, ("b",): 1,
+                                             ("c",): 0, ("d",): 0, ("e",): 0})
+        self.assertEqual(result["periods"], {"": 4, "undated": 1, "2024": 3, "2024-03": 2,
+                                             "2024-04": 1, "2025": 0, "2025-03": 0})
+        self.assertEqual(self.index.search("gloves", period="2024", **criteria)["total"], 3)
+        none = self.index.search("gloves", period="2025", **criteria)
+        self.assertEqual(none["total"], 0)
+        self.assertFalse(any(none["folders"].values()))
+        self.assertEqual(none["periods"], result["periods"])
+
+    def test_browse_filters_reject_malformed_components_before_reading(self):
+        with patch.object(viewer_index, "_snapshot") as read:
+            with self.assertRaises(ValueError):
+                self.index.search(browse="false")
+            for folder in ("beds", ["beds"], (None,), ("",), ("..",), (".",), ("a/b",), ("a\\b",), ("a\n",)):
+                with self.subTest(folder=folder), self.assertRaises(ValueError):
+                    self.index.search(folder=folder)
+            for period in (None, 2025, "0", "0000", "2025-1", "2025-13", "2025-00", "2025-01-01"):
+                with self.subTest(period=period), self.assertRaises(ValueError):
+                    self.index.search(period=period)
+            read.assert_not_called()
+
+    def test_snapshot_rechecks_pages_used_only_for_counts(self):
+        self.write("visible/show.md", "Show")
+        self.write("other/hide.md", "Hide", created="1999-11-07")
+
+        def hide(*args):
+            self.write("other/hide.md", "Hide", privacy="sensitive", created="1999-11-07")
+            return ""
+
+        with patch.object(viewer_index, "_body", hide), self.assertRaisesRegex(ValueError, "page_unavailable"):
+            self.index.search(folder=("visible",), browse=True)
+        fresh = self.index.search(browse=True)
+        self.assertEqual(fresh["folders"], {(): 1, ("visible",): 1})
+        self.assertEqual(fresh["periods"], {"": 1, "undated": 1})
+
+    def test_large_browse_builds_counts_in_one_scan_and_projects_only_visible_snippets(self):
+        for i in range(3012):
+            folder = "queries" if i < 3000 else f"projects/plot-{i}"
+            self.write(f"{folder}/{i:04d}.md", f"Note {i}", created="2025-04-01", kind="query")
+        with patch.object(wiki_reader, "_scan", wraps=wiki_reader._scan) as scan, \
+                patch.object(viewer_index, "_body", wraps=viewer_index._body) as body:
+            result = self.index.search(folder=("queries",), period="2025-04", browse=True, page=500)
+            scan.assert_called_once()
+            self.assertEqual(body.call_count, 6)
+        self.assertEqual(result["folders"][()], 3012)
+        self.assertEqual(result["folders"][("projects",)], 12)
+        self.assertEqual(result["periods"], {"": 3000, "2025": 3000, "2025-04": 3000})
+        self.assertEqual((result["page"], result["pages"]), (500, 500))
+        self.assertEqual([item["title"] for item in result["items"]], [f"Note {i}" for i in range(2994, 3000)])
 
     def test_search_keeps_code_literals_and_drops_only_structural_markers(self):
         self.write("code.md", "Reading", """## Steps

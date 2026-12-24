@@ -104,7 +104,7 @@ services:
     command: ["--demo", "--browse"]
 ```
 
-Run `docker compose up -d --wait`, then sign in and [try a search](configuration.md#search-and-browse-a-wiki).
+Run `docker compose up -d --wait`, then sign in and [browse folders and dates](configuration.md#search-and-browse-a-wiki).
 For your own pages use the read-only volume from [the citation example](#use-your-own-citation)
 and replace its command with the following, choosing your exact scope names.
 

@@ -18,7 +18,24 @@ CSP = (
 
 # A tab can visit the same URL as another tab. A row number only identifies
 # the selected page for as long as the order of this list remains intact.
-_FOCUS = """const list = document.querySelector('.results');
+_FOCUS = """const toggle = document.querySelector('.toggle-nav');
+const library = document.getElementById('library');
+const narrow = matchMedia('(max-width: 800px)');
+function showNavigation(open) {
+  toggle.hidden = !narrow.matches;
+  toggle.setAttribute('aria-expanded', String(open));
+  library.hidden = narrow.matches && !open;
+  if (!library.hidden) library.querySelectorAll('nav > ul').forEach(group => {
+    const active = group.querySelector('[aria-current]');
+    if (active && active.getBoundingClientRect().bottom > group.getBoundingClientRect().bottom) {
+      group.scrollTop += active.getBoundingClientRect().top - group.getBoundingClientRect().top - 60;
+    }
+  });
+}
+showNavigation(library.hasAttribute('data-reopen'));
+narrow.addEventListener('change', () => showNavigation(false));
+toggle.addEventListener('click', () => showNavigation(library.hidden));
+const list = document.getElementById('results');
 const rows = list.querySelectorAll('h2 a');
 rows.forEach((row, index) => row.addEventListener('click', event => {
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

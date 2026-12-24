@@ -1,6 +1,7 @@
 """Exercise session-bound wiki navigation over a disposable Unix socket."""
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from html import escape
 from http.client import HTTPResponse
 from io import StringIO
 import re
@@ -18,7 +19,7 @@ from tests import test_hosted_viewer as hosted
 ROOT = "/viewer/"
 SEARCH = ROOT + "search"
 FORM = urlencode({"query": "Identify", "scope": "garden", "kind": "decision"})
-VIEW = r"/viewer/\?v=[A-Za-z0-9_-]+"
+VIEW = r"/viewer/\?v=[0-9a-f]{32}"
 
 
 class BrowseViewerTests(unittest.TestCase):
@@ -82,17 +83,203 @@ class BrowseViewerTests(unittest.TestCase):
         for term in ("identify", "trellis", "garden", "decision", self.site.digest):
             self.assertNotIn(term, url.lower())
 
+    def note(self, path, title, *, created="2026-04-12", scope="garden", kind="decision", privacy="personal"):
+        page = self.site.reader.root / "wiki" / path
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(f"---\ntitle: {title}\ntype: {kind}\nprivacy: {privacy}\n"
+                        f"scope: {scope}\ncreated: {created}\n---\nIdentify by touch.\n")
+        return page
+
+    def branch(self, html, label, count):
+        branches = re.findall(r'<a class="branch" href="([^"]+)"[^>]*>(.*?)</a>', html, re.S)
+        # Two years can have an April, or two folders a child with the same name.
+        matches = [url for url, body in branches
+                   if f"<bdi>{escape(label)}</bdi>" in body and f"<span>{count}</span>" in body]
+        self.assertEqual(len(matches), 1, (label, count))
+        self.assert_view(matches[0])
+        return matches[0]
+
+    def single_result(self, html):
+        links = re.findall(r'<h2 dir="auto"><a href="([^"]+)"', html)
+        self.assertEqual(len(links), 1)
+        self.assert_view(links[0])
+        return links[0]
+
     def filtered(self):
         results = self.exchange(SEARCH, body=FORM, status=303)
         html = self.exchange(results)
         self.assertIn("Night trellis", html)
         for excluded in ("Bench design", "Seed library", "Plant stand"):
             self.assertNotIn(excluded, html)
-        links = re.findall(r"""href=["'](/viewer/\?v=[^"']+)["']""", html)
-        self.assertEqual(len(set(links)), 1)
-        self.assert_view(links[0])
-        self.assertNotEqual(links[0], results)
-        return results, links[0]
+        link = self.single_result(html)
+        self.assertNotEqual(link, results)
+        return results, link
+
+    def test_nested_folders_count_only_visible_descendants_and_preserve_search_on_back(self):
+        self.note("projects/beds/Herbs & tea/sage.md", "Blue sage")
+        self.note("projects/beds/mint.md", "Wild mint", kind="idea")
+        self.note("projects/beds/fennel.md", "Bronze fennel", scope="global")
+        self.note("projects/beds/HiddenCanary/lily.md", "Water lily", privacy="sensitive")
+        self.note("projects/beds/OutsideCanary/fern.md", "Fern", scope="another")
+        self.note("projects/beds-old/rose.md", "Old rose")
+        self.note("archive/beds/moss.md", "Moss")
+        self.start()
+        home = self.exchange()
+        self.branch(home, "decisions", 4)
+        projects = self.exchange(self.branch(home, "projects", 4))
+        self.branch(projects, "beds-old", 1)
+        beds = self.branch(projects, "beds", 3)
+        html = self.exchange(beds)
+        for title in ("Blue sage", "Wild mint", "Bronze fennel"):
+            self.assertIn(title, html)
+        for title in ("Old rose", "Moss", "Night trellis", "Water lily", "Fern"):
+            self.assertNotIn(title, html)
+        herbs = self.exchange(self.branch(html, "Herbs & tea", 1))
+        self.assertIn("Blue sage", self.exchange(self.single_result(herbs)))
+
+        key = beds.removeprefix(ROOT + "?v=")
+        self.assertIn(f'name="view" value="{key}"', html)
+        results = self.exchange(SEARCH, body=FORM + "&view=" + key, status=303)
+        self.assertNotEqual(results, beds)
+        filtered = self.exchange(results)
+        article = self.exchange(self.single_result(filtered))
+        self.assertIn("wiki/projects/beds/Herbs &amp; tea/sage.md", article)
+        back, = re.findall(r'class="back" href="([^"]+)"', article)
+        self.assertIn(" autofocus>Blue sage</a>", self.exchange(back))
+        # Browser history can revisit the original GETs independently of the explicit back link.
+        self.single_result(self.exchange(results))
+        self.assertIn("Wild mint", self.exchange(beds))
+
+    def test_wide_tree_reaches_last_range_and_deep_children_without_losing_history(self):
+        for i in range(94):
+            self.note(f"trials/lot-{i:02}/crop.md", f"Crop {i:02}")
+        self.note("trials/lot-94/south/beds/carrot/map.md", "Last planting map")
+        self.start()
+        trials = self.branch(self.exchange(), "trials", 95)
+        first = self.exchange(trials)
+        self.branch(first, "lot-00", 1)
+        self.assertLess(first.count('class="branch"'), 95)
+        last, = re.findall(r'<a href="([^"]+)"><bdi>lot-\d+</bdi> – <bdi>lot-94</bdi>', first)
+        self.assert_view(last)
+        html = self.exchange(last)
+        for component in ("lot-94", "south", "beds", "carrot"):
+            html = self.exchange(self.branch(html, component, 1))
+        self.assertIn("Last planting map", self.exchange(self.single_result(html)))
+        self.branch(self.exchange(last), "lot-94", 1)
+        self.branch(self.exchange(trials), "lot-00", 1)
+
+    def test_year_and_month_count_visible_pages_and_scope_search_to_the_period(self):
+        self.note("notes/sage.md", "Blue sage")
+        self.note("notes/mint.md", "Wild mint", scope="global")
+        self.note("notes/rose.md", "Rose", created="2026-05-01")
+        self.note("notes/fern.md", "Fern", created="2025-04-12")
+        self.note("notes/lily.md", "Lily", created="2099-11-01", privacy="sensitive")
+        self.note("notes/moss.md", "Moss", created="2026-04-15", scope="another")
+        self.note("archive/thyme.md", "Thyme")
+        self.start()
+        home = self.exchange()
+        self.assertNotIn("<bdi>2099</bdi>", home)
+        undated = self.exchange(self.branch(home, "Undated", 4))
+        self.assertIn("Night trellis", undated)
+        self.assertNotIn("Blue sage", undated)
+        self.assertIn("Remove Undated filter", undated)
+        self.branch(home, "2025", 1)
+        year = self.exchange(self.branch(home, "2026", 4))
+        self.branch(year, "May", 1)
+        april = self.branch(year, "April", 3)
+        html = self.exchange(april)
+        for title in ("Blue sage", "Wild mint", "Thyme"):
+            self.assertIn(title, html)
+        for title in ("Rose", "Fern", "Moss", "Night trellis"):
+            self.assertNotIn(title, html)
+        notes = self.branch(html, "notes", 2)
+        selected = self.exchange(notes)
+        self.assertNotIn("Thyme", selected)
+        self.assertNotIn("Rose", selected)
+        self.assertIn("Wild mint", selected)
+        form = FORM + "&view=" + notes.removeprefix(ROOT + "?v=")
+        results = self.exchange(SEARCH, body=form, status=303)
+        article = self.single_result(self.exchange(results))
+        self.assertIn("Blue sage", self.exchange(article))
+
+        empty = self.exchange(SEARCH, body=form.replace("Identify", "Missing"), status=303)
+        html = self.exchange(empty)
+        self.assertIn("No pages found", html)
+        self.branch(html, "2026", 0)
+        self.branch(html, "April", 0)
+        self.branch(html, "notes", 0)
+        clear, = re.findall(r'<a href="([^"]+)">Clear filters</a>', html)
+        self.assert_view(clear)
+        reset = self.exchange(clear)
+        self.assertIn("Rose", reset)
+        self.assertNotIn("Thyme", reset)
+
+    def test_revoked_folder_and_period_recover_without_stale_metadata(self):
+        page = self.note("Orchard/apple.md", "Winter apple", created="2022-11-11")
+        self.start()
+        home = self.exchange()
+        folder = self.branch(home, "Orchard", 1)
+        year = self.branch(home, "2022", 1)
+        month = self.branch(self.exchange(year), "November", 1)
+        article = self.single_result(self.exchange(folder))
+        digest = hashlib.sha256(page.read_bytes()).hexdigest()
+        page.write_text(page.read_text().replace("personal", "sensitive"))
+        for url in (ROOT, folder, year, month, article):
+            html = self.exchange(url, status=200 if url == ROOT else 404)
+            for marker in ("Orchard", "apple.md", "Winter apple", "<bdi>2022</bdi>", "November", digest):
+                self.assertNotIn(marker, html)
+
+    def test_jump_to_distant_page_keeps_folder_and_filters_and_clamps_at_end(self):
+        total = 7 * PAGE_SIZE + 1
+        for i in range(total):
+            self.note(f"trials/plot-{i:03}.md", f"Plot {i:03}")
+        self.note("trials/extra.md", "Other plot", scope="global")
+        self.start()
+        folder = self.branch(self.exchange(), "trials", total + 1)
+        form = FORM + "&view=" + folder.removeprefix(ROOT + "?v=")
+        first = self.exchange(SEARCH, body=form, status=303)
+        html = self.exchange(first)
+        key = first.removeprefix(ROOT + "?v=")
+        self.assertIn('name="page"', html)
+        self.assertIn(f'name="view" value="{key}"', html)
+        self.assertIn("Plot 000", html)
+        for number in (8, 999_999_999):
+            last = self.exchange(SEARCH, body=f"view={key}&page={number}", status=303)
+            end = self.exchange(last)
+            self.assertNotIn('rel="next"', end)
+            article = self.exchange(self.single_result(end))
+            self.assertIn(f"Plot {total - 1:03}", article)
+            self.assertIn("Plot 000", self.exchange(first))
+        # No view token is needed to jump from the unfiltered wiki root.
+        second = self.exchange(SEARCH, body="view=&page=2", status=303)
+        self.assertIn(f'start="{PAGE_SIZE + 1}"', self.exchange(second))
+        # A different tab refreshing the same list must not silently rebase a jump.
+        jump, = re.findall(r'class="jump">\s*<input type="hidden" name="view" value="([^"]+)"', html)
+        self.note("trials/early.md", "New first plot")
+        self.assertIn("New first plot", self.exchange(first))
+        stale = self.exchange(SEARCH, body=f"view={jump}&page=2", status=303)
+        self.assertIn("Results changed", self.exchange(stale, status=409))
+
+    def test_jump_and_filtered_search_reject_unknown_expired_or_non_list_views(self):
+        self.start()
+        folder = self.branch(self.exchange(), "decisions", 4)
+        key = folder.removeprefix(ROOT + "?v=")
+        _, article = self.filtered()
+        for malformed in ("", "0", "-1", "1.5", "%2B2", "%202", "%D9%A2", "1000000000", "2&page=3"):
+            with self.subTest(page=malformed):
+                self.exchange(SEARCH, body=f"view={key}&page={malformed}", status=400)
+        for body in ("page=1", "view=" + key, f"view={key}&page=1&view=", FORM + "&page=1",
+                     FORM + f"&view={key}&view=", FORM + "&folder=decisions", f"view={key}&page=1&query="):
+            with self.subTest(body=body):
+                self.exchange(SEARCH, body=body, status=400)
+        self.assertIn("Night trellis", self.exchange(article))
+        for bad in ("decisions", "a" * 32, article.removeprefix(ROOT + "?v=")):
+            for prefix in (FORM, "page=1"):
+                self.exchange(SEARCH, body=prefix + "&view=" + bad, status=400)
+        self.cookie = self.site.login()
+        self.exchange(folder, status=404)
+        for prefix in (FORM, "page=1"):
+            self.exchange(SEARCH, body=prefix + "&view=" + key, status=400)
 
     def test_index_filter_open_and_restore_without_logging_or_leaking_query_in_urls(self):
         logs = StringIO()
@@ -149,7 +336,7 @@ class BrowseViewerTests(unittest.TestCase):
     def test_explicit_back_links_remember_each_tabs_selection(self):
         self.start()
         html = self.exchange()
-        entries = re.findall(r'<h2 dir="auto"><a href="([^"]+)">([^<]+)</a>', html)
+        entries = re.findall(r'<h2 dir="auto"><a href="([^"]+)"[^>]*>([^<]+)</a>', html)
         self.assertGreaterEqual(len(entries), 2)
         tabs = [self.exchange(url) for url, _ in entries[:2]]
         for tab, (_, title) in zip(tabs, entries):

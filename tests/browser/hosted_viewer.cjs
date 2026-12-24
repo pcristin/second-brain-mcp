@@ -57,6 +57,10 @@ async function exercise(browser, { url, key, previous, digest, browse }) {
   let bookmark = url;
   let expectedTitle = "Moon garden markers";
   if (browse) {
+    const folders = page.locator("nav.folders");
+    await folders.getByText("maps", { exact: true }).click();
+    assert.deepEqual(await page.locator(".results h2").allInnerTexts(), ["Planting map", "Planting map"]);
+    await folders.getByText("All folders", { exact: true }).click();
     const query = page.locator("input[type=search]");
     await query.fill("夜".repeat(60));
     await query.press("Enter");

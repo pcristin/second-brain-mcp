@@ -155,7 +155,7 @@ class _BaseHandler(BaseHTTPRequestHandler):
             and "Transfer-Encoding" not in self.headers
         )
 
-    def _form(self, fields, limit):
+    def _form(self, fields, limit, *alternatives):
         types = self.headers.get_all("Content-Type", [])
         lengths = self.headers.get_all("Content-Length", [])
         if (len(types) != 1 or self.headers.get_content_type() != "application/x-www-form-urlencoded"
@@ -167,9 +167,11 @@ class _BaseHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(size)
         if len(raw) != size:
             raise ValueError
-        pairs = parse_qsl(raw.decode("ascii"), max_num_fields=len(fields), strict_parsing=True,
+        shapes = (fields, *alternatives)
+        pairs = parse_qsl(raw.decode("ascii"), max_num_fields=max(map(len, shapes)), strict_parsing=True,
                           keep_blank_values=True, errors="strict")
-        if {key for key, _ in pairs} != fields:
+        keys = {key for key, _ in pairs}
+        if len(keys) != len(pairs) or keys not in shapes:
             raise ValueError
         return dict(pairs)
 
@@ -355,8 +357,12 @@ class _SessionHandler(_BaseHandler):
             if not self._authorized():
                 return self._send(403, unlock(hosted=self.server.hosted, browse=True))
             try:
-                fields = self._form({"query", "scope", "kind"}, 4096)
-                location = self.navigation.search(**fields)
+                search = {"query", "scope", "kind"}
+                fields = self._form(search, 4096, search | {"view"}, {"view", "page"})
+                if "page" in fields:
+                    location = self.navigation.jump(**fields)
+                else:
+                    location = self.navigation.search(**fields)
             except ValueError:
                 return self._send(400)
             return self._send(303, headers=(("Location", location),))

@@ -17,6 +17,9 @@ class _Results:
     revision: str = ""
     focus: str = ""
     list_id: str = ""
+    folder: tuple[str, ...] = ()
+    period: str = ""
+    offset: int | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,7 @@ class Navigation:
         self._lock = Lock()
         self._start = _Results()
         self._views = OrderedDict()
+        self._destinations = OrderedDict()
         self._pins = OrderedDict()
         self._visited = OrderedDict()
 
@@ -48,12 +52,29 @@ class Navigation:
             cache.popitem(last=False)
         return self._url(key)
 
-    def search(self, query, scope, kind):
+    def _origin(self, key):
+        if not key:
+            return self._start
+        view = self._views.get(key) or self._destinations.get(key)
+        if view is None:
+            raise ValueError("expired_view")
+        return view
+
+    def search(self, query, scope, kind, view=""):
         if (len(query) > 160 or any(ord(c) < 32 for c in query) or (scope and scope not in self.index.scopes)
                 or (kind and kind not in PAGE_TYPES)):
             raise ValueError("invalid_search")
         with self._lock:
-            return self._remember(self._views, _Results(query.strip(), scope, kind), 128)
+            origin = self._origin(view)
+            target = _Results(query.strip(), scope, kind, folder=origin.folder, period=origin.period)
+            return self._remember(self._views, target, 128)
+
+    def jump(self, view, page):
+        if not page.isascii() or not page.isdecimal() or len(page) > 9 or int(page) < 1:
+            raise ValueError("invalid_page")
+        with self._lock:
+            target = replace(self._origin(view), page=int(page), focus="", list_id="")
+            return self._remember(self._views, target, 128)
 
     def render(self, key):
         with self._lock:
@@ -66,10 +87,12 @@ class Navigation:
                     self._visited.popitem(last=False)
                 view = pin.origin
             elif key:
-                view = self._views.get(key)
+                view = self._views.pop(key, None) or self._destinations.pop(key, None)
                 if view is None:
                     return 404, recovery(self.base, "View expired", "Start a new search to find this page.")
-                self._views.move_to_end(key)
+                self._views[key] = view
+                if len(self._views) > 128:
+                    self._views.popitem(last=False)
             else:
                 view = self._start
 
@@ -87,7 +110,7 @@ class Navigation:
             if pin:
                 back = self._remember(self._views, replace(view), 128)
                 return self._open(pin, link, back)
-            return self._results(view, link)
+            return self._results(view, link, key)
 
     def _open(self, pin, link, back):
         try:
@@ -100,11 +123,16 @@ class Navigation:
                                  "This page is no longer available in this view.", back)
         return 200, browse_page(self.base, page, back, link)
 
-    def _results(self, view, link):
+    def _results(self, view, link, key):
         try:
-            found = self.index.search(view.query, view.scope, view.kind, view.page)
+            found = self.index.search(view.query, view.scope, view.kind, view.page,
+                                      folder=view.folder, period=view.period, browse=True)
         except ValueError:
             return 409, recovery(self.base, "Wiki unavailable", "Check the wiki and try your search again.")
+
+        # Never reconstruct a breadcrumb from stale session metadata.
+        if view.folder not in found["folders"] or view.period not in found["periods"]:
+            return 404, recovery(self.base, "Selection unavailable", "Choose a folder or date again.")
 
         # Do not advance a cursor through a reordered or shortened list.
         changed = view.revision and view.revision != found["revision"]
@@ -119,7 +147,16 @@ class Navigation:
         if view.focus and not any(row["path"] == view.focus for row in found["items"]):
             view.focus = ""
 
-        def paginate(number):
-            return self._remember(self._views, replace(view, page=number, focus="", list_id=""), 128)
+        issued = 0
 
-        return 200, results(self.base, self.index.scopes, view, found, link, paginate)
+        def target(**changes):
+            nonlocal issued
+            issued += 1
+            if "page" in changes:
+                new = replace(view, focus="", list_id="", **changes)
+            else:
+                new = replace(view, page=1, focus="", list_id="", revision="", offset=None)
+                new = replace(new, **changes)
+            return self._remember(self._destinations, new, max(4096, issued))
+
+        return 200, results(self.base, self.index.scopes, view, found, link, target, key)

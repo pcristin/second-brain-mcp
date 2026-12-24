@@ -134,7 +134,11 @@ Try the ten-page Moon Garden demo on your own computer.
 python3 scripts/view_wiki.py --demo --browse
 ```
 
-Enter the terminal code, then try searching for `triangular markers`. Open
+Enter the terminal code. Under **Folders**, select **projects** and then
+**maps**. Both maps have the same title. Their paths distinguish the north
+and south beds. On a phone, open **Folders & dates** first.
+
+Select **All folders**, then search for `triangular markers`. Open
 **Moon garden markers** and follow **Field notes from the dusk trial**.
 **Links to this page** shows which pages refer back. Use **Back to results**
 even after several links, or your browser's Back button to retrace one step.
@@ -148,6 +152,15 @@ or `--sha256`.
 python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope global --scope garden
 ```
 
+- Browse without typing. A folder includes its descendants. Follow the
+  breadcrumb to go up. Large trees show the current branch, with alphabetical
+  ranges for folders with more than 32 children. No files are moved.
+- Use **Created** to narrow a large folder to a year or month. **Undated**
+  groups pages with no usable date. Counts show how many pages you would
+  see if you changed just that selection. **Clear filters** stays in the
+  current folder. **All folders** keeps your other filters.
+- Use **Jump to page** for lists longer than seven results pages. Opening a
+  note and returning keeps the selected folder and date.
 - Leave the search box empty to browse by path. Scope and type narrow the
   results. Links and backlinks still span all scopes selected at launch.
   A search matches a phrase in a title or visible page text, ignoring case
@@ -162,9 +175,9 @@ python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope globa
 - Browsing uses a ten-minute, single-reader session with an HttpOnly,
   SameSite cookie. Keep the loopback port private. Search text goes in
   a form body and history uses temporary IDs. A fixed script on result lists
-  remembers the selected row number and a random list ID in that tab's
+  toggles the mobile panel and remembers the selected row number and a random list ID in that tab's
   history. Browser Back restores focus when the list order is unchanged.
-  With scripts disabled, use **Back to results** to restore focus.
+  With scripts disabled, the folder panel stays visible. Use **Back to results** to restore focus.
   Notes and sign-in screens run no scripts. Older views can expire.
   Sign out and close displayed pages when finished. Stop the local viewer
   with Ctrl+C to invalidate the terminal code.
