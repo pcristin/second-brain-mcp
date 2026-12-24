@@ -15,16 +15,24 @@ def strip_frontmatter(text: str) -> str:
     return text[end + len(newline + "---" + newline) :]
 
 
-def parse_frontmatter(text: str) -> dict[str, str] | None:
+def parse_frontmatter(text: str, *, strict: bool = False) -> dict[str, str] | None:
+    """Optionally require unique scalar keys in the vault's flat header format."""
     bounds = _frontmatter_bounds(text)
     if bounds is None:
         return None
     start, end, _ = bounds
     values: dict[str, str] = {}
     for line in text[start:end].splitlines():
+        if strict and (not line.strip() or line.lstrip().startswith(("#", "- "))):
+            continue
+        if strict and (line[0].isspace() or ":" not in line):
+            return None
         if ":" in line:
             key, value = line.split(":", 1)
-            values[key.strip()] = yaml_unquote(value.strip())
+            key = key.strip()
+            if strict and (key in values or not re.fullmatch(r"[a-z][a-z0-9_]*", key)):
+                return None
+            values[key] = yaml_unquote(value.strip())
     return values
 
 

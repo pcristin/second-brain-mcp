@@ -34,14 +34,17 @@ uv run --locked python scripts/setup_agent.py demo
 
 The demo creates a temporary Git vault, saves one fictional decision and starts
 a read-only server. An MCP client calls `recall_context` in fast mode, follows
-the result with `read_page` and checks the original text. The script removes the
-temporary vault on exit. The checkout and the uv environment remain available.
+the result with `read_page` and checks the original text. After the server
+stops, the [local wiki reader](configuration.md#read-a-wiki-citation-offline)
+checks the same path and digest. The script removes the temporary vault on
+exit. The checkout and the uv environment remain available.
 
 Expected output includes the decision and a path with the current date.
 
 ```text
 Use triangular markers for moonflowers so volunteers can identify them by touch after dark.
 Source: wiki/decisions/YYYY-MM-DD-moon-garden-markers.md
+The local wiki reader verified the same citation.
 Verified read-only MCP recall. Temporary vault removed.
 ```
 

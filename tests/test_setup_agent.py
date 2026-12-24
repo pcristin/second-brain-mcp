@@ -45,6 +45,7 @@ class AgentSetupTests(unittest.TestCase):
         result = self.cli("demo")
         self.assertIn("by touch after dark", result.stdout)
         self.assertIn("Source: wiki/decisions/", result.stdout)
+        self.assertIn("local wiki reader verified the same citation", result.stdout)
         self.assertIn("Temporary vault removed", result.stdout)
         self.assertFalse((self.home / ".local").exists())
         self.assertFalse((self.home / ".codex").exists())
