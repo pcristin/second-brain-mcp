@@ -24,8 +24,12 @@ class ScalingTests(GitVaultTestCase):
             self.write(f'wiki/note-{i:02}.md', f'---\ntitle: Note {i}\nscope: garden\n---\nFixture {i}.')
         self.git('add', 'wiki')
         self.git('commit', '-qm', 'fixture corpus')
-        first = reconcile_saved_inputs(self.vault, limit=25)
+        with patch.object(triage_snapshot, 'wiki_metadata', wraps=triage_snapshot.wiki_metadata) as snapshot, \
+                patch.object(triage_evidence, 'split_passages', wraps=triage_evidence.split_passages) as split:
+            first = reconcile_saved_inputs(self.vault, limit=25)
         self.assertEqual(first['activated'], 25)
+        self.assertEqual(snapshot.call_count, 1)
+        split.assert_not_called()
         with patch.object(triage_snapshot, 'wiki_metadata', wraps=triage_snapshot.wiki_metadata) as snapshot, \
                 patch.object(triage_evidence, 'split_passages', wraps=triage_evidence.split_passages) as split, \
                 patch.object(triage_save_events, 'git_bytes', wraps=triage_save_events.git_bytes) as git, \

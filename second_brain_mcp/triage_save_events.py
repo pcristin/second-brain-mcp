@@ -180,33 +180,32 @@ def reconcile_saved_inputs(vault,*,cursor:str='',limit:int=500)->dict:
             path, separator, selector = selection.partition('#')
             rid = selector if separator else review_bindings.get(path, '')
             try:
-                # Bind both reads to a Git receipt before following archive pointers.
+                # Bind the page to a Git receipt before following archive pointers.
                 record = snapshot.get(path)
                 digest = record['sha256'] if record else sha256(safe_evidence_path(vault.root, path).read_bytes())
                 if not _committed(vault.root, {path: digest}, head):
                     continue
                 if catalog is None:
                     catalog = load_project_catalog(vault.root, snapshot=snapshot)
-                # Batch metadata is only a hint to avoid redoing existing jobs.
-                # A new job always takes fresh evidence and proves persistence.
+                # Reconcile identities only. The worker builds fresh requests at dispatch.
                 inputs = triage_inputs(vault, path, review_id=rid, expected_digest=digest,
                                        snapshot=snapshot, catalog=catalog, owned=read_owned)
                 if _EXCLUDED.intersection(inputs['reasons']) or known(inputs):
                     continue
-                bundle = build_triage_bundle(vault, path, review_id=rid, expected_digest=digest)
-                if _EXCLUDED.intersection(bundle['reasons']):
+                # Recheck the source without interpreting a changed archive pointer.
+                if sha256(safe_evidence_path(vault.root, path).read_bytes()) != digest:
                     continue
-                if not _committed(vault.root, bundle['source_hashes'], head):
+                if not _committed(vault.root, inputs['source_hashes'], head):
                     continue
-                job = {k: bundle[k] for k in ('path', 'byte_sha256', 'input_fingerprint', 'catalog_sha256',
+                job = {k: inputs[k] for k in ('path', 'byte_sha256', 'input_fingerprint', 'catalog_sha256',
                                              'model', 'policy_version', 'raw_path', 'source_hashes',
                                              'candidate_hashes', 'candidate_fingerprints')}
-                job.update(review_id=rid, privacy=bundle['metadata'].get('privacy','personal'), lane='backlog')
+                job.update(review_id=rid, privacy=inputs['metadata'].get('privacy','personal'), lane='backlog')
                 intent = store.prepare(job, baseline_rev=head)
                 # A concurrent save can win the INSERT. Its own baseline and
                 # sources must be proven by intent recovery before activation.
                 if (intent['state'] == 'awaiting_commit' and intent['baseline_rev'] == head
-                        and intent['source_hashes'] == bundle['source_hashes']):
+                        and intent['source_hashes'] == inputs['source_hashes']):
                     store.activate(intent['job_id'], head)
                     activated += 1
             except (OSError, ValueError, UnicodeError):

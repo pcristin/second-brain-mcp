@@ -179,8 +179,8 @@ def triage_inputs(vault, path, *, review_id='', expected_digest=None,
     }
 
 
-def build_triage_bundle(vault, path: str, *, review_id: str = '', expected_digest=None) -> dict:
-    inputs = triage_inputs(vault, path, review_id=review_id, expected_digest=expected_digest)
+def build_triage_bundle(vault, path: str, *, review_id: str = '') -> dict:
+    inputs = triage_inputs(vault, path, review_id=review_id)
     root = vault.root
     evidence = inputs.pop('evidence')
     reasons = inputs['reasons']
