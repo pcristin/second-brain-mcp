@@ -63,7 +63,7 @@ python3 scripts/read_wiki.py --vault "$SECOND_BRAIN_ROOT" --open "$page" --sha25
 
 The digest covers the original file bytes, including front matter and line
 endings. The reader checks the current file and never retrieves old revisions.
-If it changed, check the new result before opening it. An unavailable page
+If it changed and remains visible, check the new digest. An unavailable page
 may have moved, become restricted or belong to another scope.
 
 The reader displays the Markdown body as terminal text. It omits front

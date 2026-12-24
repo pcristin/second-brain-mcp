@@ -32,7 +32,7 @@ class _Page:
 
 
 def _eligible(path: str, text: str, meta: dict[str, str], scope: str) -> bool:
-    if meta.get("privacy") not in {"public", "personal"}:
+    if meta.get("privacy", "").casefold() not in {"public", "personal"}:
         return False
     if meta.get("scope", "global") != scope or meta.get("retracted_at"):
         return False
@@ -48,7 +48,7 @@ def _eligible(path: str, text: str, meta: dict[str, str], scope: str) -> bool:
         return False
     if meta.get("status", "unknown") not in STATUSES:
         return False
-    if "trust_zone" in meta and meta["trust_zone"] not in TrustZone:
+    if "trust_zone" in meta and meta["trust_zone"].casefold() not in TrustZone:
         return False
     zone = trust_zone_for_path(path, meta)
     if zone not in {TrustZone.CANONICAL, TrustZone.REVIEWED}:
@@ -65,7 +65,8 @@ def _read(directory: int, path: Path, scope: str) -> _Page | None:
         return None
     version = _fingerprint(info)
     with _regular_file(directory, name) as handle:
-        if _fingerprint(os.fstat(handle.fileno())) != version:
+        opened = os.fstat(handle.fileno())
+        if opened.st_nlink != 1 or _fingerprint(opened) != version:
             return None
         raw = handle.read(info.st_size + 1)
         if len(raw) != info.st_size:
@@ -79,6 +80,8 @@ def _read(directory: int, path: Path, scope: str) -> _Page | None:
     if not meta or not _eligible(relative, text, meta, scope):
         return None
     title = clean_title(_LINK.sub("", meta.get("title", "")).strip() or path.stem)
+    if SECRET.search(title):
+        return None
     created = meta.get("created", "")
     return _Page({
         "path": relative,
@@ -102,14 +105,16 @@ def _scan(root: Path, scope: str) -> dict[str, _Page]:
                             or name.casefold() in {"index.md", "log.md"}):
                         continue
                     path = Path("wiki", folder, name)
-                    if "\\" in str(path) or not str(path).isprintable() or SENSITIVE_RE.search(str(path)):
+                    relative = path.as_posix()
+                    if ("\\" in relative or not relative.isprintable()
+                            or SECRET.search(relative) or SENSITIVE_RE.search(relative)):
                         continue
                     try:
                         page = _read(directory, path, scope)
                     except (OSError, ValueError):
                         continue
                     if page:
-                        pages[path.as_posix()] = page
+                        pages[relative] = page
     except (OSError, ValueError):
         raise ValueError("wiki_unavailable") from None
     return dict(sorted(pages.items()))
@@ -126,7 +131,7 @@ def _snapshot(root: Path, scope: str):
             with _directory(root / folder) as directory:
                 for path in paths:
                     info = os.stat(os.path.basename(path), dir_fd=directory, follow_symlinks=False)
-                    if _fingerprint(info) != pages[path].version:
+                    if info.st_nlink != 1 or _fingerprint(info) != pages[path].version:
                         raise ValueError("page_unavailable")
     except OSError:
         raise ValueError("page_unavailable") from None

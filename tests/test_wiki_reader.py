@@ -263,6 +263,42 @@ class WikiReaderTests(unittest.TestCase):
         self.note("wiki/duplicate.md", HIDDEN, scope="other\nscope: garden")
         self.assertEqual(self.reader.search(), {"items": [], "total": 0})
 
+    def test_credential_shaped_text_and_filenames_are_not_visible(self):
+        marker = "github_" + "pat_" + "x" * 80
+        self.note(body=marker)
+        self.note(f"wiki/{marker}.md")
+        self.assertEqual(self.reader.search()["total"], 0)
+        with self.assertRaisesRegex(ValueError, "^page_unavailable$"):
+            self.open()
+
+    def test_nested_fields_cannot_grant_access_but_source_lists_still_work(self):
+        self.write(DECISION, "---\nscope: garden\nextra:\n  privacy: personal\n---\nHidden\n")
+        self.note(GUIDE, "Guide", sources="\n  - https://example.test/guide")
+        self.assertEqual([p["path"] for p in self.reader.search()["items"]], [GUIDE])
+
+    def test_link_count_rechecked_even_when_stat_timestamps_do_not_advance(self):
+        page = self.note()
+        pin = digest(page)
+        project = wiki_reader._project
+
+        def link_after_read(*args):
+            (self.root / "extra").hardlink_to(page)
+            return project(*args)
+
+        # Simulate a filesystem where two operations share a timestamp.
+        with patch.object(wiki_reader, "_fingerprint", return_value=wiki_reader._fingerprint(page.stat())), \
+                patch.object(wiki_reader, "_project", link_after_read), \
+                self.assertRaisesRegex(ValueError, "^page_unavailable$"):
+            self.open(expected=pin)
+
+    def test_privacy_and_trust_labels_are_case_insensitive(self):
+        self.note(privacy="PERSONAL")
+        self.note("wiki/sources/example.md", type="source", privacy="PUBLIC", trust_zone="REVIEWED")
+        self.note("wiki/hidden.md", privacy="SENSITIVE")
+        self.note("wiki/draft.md", trust_zone="EXTERNAL")
+        self.assertEqual([p["path"] for p in self.reader.search()["items"]],
+                         [DECISION, "wiki/sources/example.md"])
+
     def cli(self, *options):
         return subprocess.run(
             [sys.executable, "-I", str(Path(__file__).resolve().parents[1] / "scripts/read_wiki.py"),

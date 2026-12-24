@@ -146,8 +146,9 @@ python3 scripts/read_wiki.py --vault "$SECOND_BRAIN_ROOT" --search "Moon garden 
 ```
 
 Use the [local reader](docs/configuration.md#read-a-wiki-citation-offline)
-with the path and SHA-256 from the citation to open that exact revision. If
-the page has changed, the reader asks you to check the new digest.
+with the path and SHA-256 from the citation. If the page changed and is still
+visible, the reader asks you to check the new digest. A page that becomes
+restricted appears unavailable.
 
 ## Architecture
 

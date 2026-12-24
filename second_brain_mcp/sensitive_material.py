@@ -6,7 +6,8 @@ Allowlisting an assignment never suppresses independent credential/key matches.
 import re
 
 SECRET = re.compile(
-    r"(?i)(?:(?<![a-z0-9])sk-[a-z0-9_-]{20,}|gh[pousr]_[a-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----)"
+    r"(?i)(?:(?<![a-z0-9])sk-[a-z0-9_-]{20,}|(?:gh[pousr]|github_pat)_[a-z0-9_]{30,}|"
+    r"AKIA[0-9A-Z]{16}|-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----)"
 )
 RESTRICTED_LINE = re.compile(
     r"""(?im)^[ \t]*["']?(?:privacy["']?[ \t]*:[ \t]*["']?(?:sensitive|private)|trust_zone["']?[ \t]*:[ \t]*["']?protected)\b"""

@@ -25,7 +25,7 @@ def parse_frontmatter(text: str, *, strict: bool = False) -> dict[str, str] | No
     for line in text[start:end].splitlines():
         if strict and (not line.strip() or line.lstrip().startswith(("#", "- "))):
             continue
-        if strict and ":" not in line:
+        if strict and (line[0].isspace() or ":" not in line):
             return None
         if ":" in line:
             key, value = line.split(":", 1)
