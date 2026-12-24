@@ -1,0 +1,85 @@
+"""A small, non-recursive Markdown renderer for projected wiki text.
+
+All source text goes through HTML escaping. Only the renderer supplies tags,
+never attributes. Unrecognized syntax (including links) remains plain text.
+"""
+from html import escape
+from itertools import groupby
+import re
+
+
+_STYLE = {"`": "code", "*": "em", "_": "em", "**": "strong", "__": "strong"}
+# Each span excludes its own delimiter, even on long unmatched runs.
+_INLINE = re.compile(
+    r"(`)[^`\n]+`"
+    r"|(?<!\*)(\*{1,2})(?=\S)[^*\n]+(?<!\s)\2(?!\*)"
+    r"|(?<!\w)(_{1,2})(?=\S)[^_\n]+(?<!\s)\3(?!\w)"
+)
+
+
+def _inline(text: str) -> str:
+    def span(match):
+        marker = match[match.lastindex]
+        tag = _STYLE[marker]
+        value = match[0][len(marker):-len(marker)]
+        return f"<{tag}>{value}</{tag}>"
+
+    return _INLINE.sub(span, escape(text))
+
+
+def _blocks(content: str, title: str):
+    lines = iter(content.splitlines())
+    first = True
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            yield "", ""
+            continue
+
+        heading = re.fullmatch(r"(#{1,6})[ \t]+(.+)", line)
+        if first and heading and heading[1] == "#" and heading[2] == title:
+            first = False
+            continue
+        first = False
+
+        if fence := re.match(r"`{3,}|~{3,}", line):
+            marker = fence[0]
+            code = []
+            for literal in lines:
+                end = literal.strip()
+                if end.startswith(marker) and not end.strip(marker[0]):
+                    break
+                code.append(literal)
+            yield "pre", "\n".join(code)
+        elif heading:
+            yield f"h{max(2, min(4, len(heading[1])))}", heading[2]
+        elif re.fullmatch(r"-{3,}|\*{3,}|_{3,}", line):
+            yield "hr", ""
+        elif bullet := re.match(r"[-*+][ \t]+", line):
+            yield "ul", line[bullet.end():]
+        elif number := re.match(r"[0-9]{1,9}[.)][ \t]+", line):
+            yield "ol", line[number.end():]
+        elif line.startswith(">"):
+            yield "blockquote", line[1:].lstrip()
+        else:
+            yield "p", line
+
+
+def render_markdown(content: str, *, title: str) -> str:
+    """Render the note body, leaving the main heading to the page template."""
+    parts = []
+    for tag, group in groupby(_blocks(content, title), key=lambda item: item[0]):
+        lines = (text for _, text in group)
+        if tag in {"ul", "ol"}:
+            items = "".join(f"<li>{_inline(line)}</li>" for line in lines)
+            parts.append(f"<{tag}>{items}</{tag}>")
+        elif tag in {"p", "blockquote"}:
+            body = " ".join(_inline(line) for line in lines)
+            parts.append(f"<{tag}>{body}</{tag}>")
+        elif tag == "pre":
+            parts.extend(f"<pre><code>{escape(code)}</code></pre>" for code in lines)
+        elif tag == "hr":
+            parts.extend("<hr>" for _ in lines)
+        elif tag:
+            parts.extend(f"<{tag}>{_inline(line)}</{tag}>" for line in lines)
+    return "\n".join(parts)

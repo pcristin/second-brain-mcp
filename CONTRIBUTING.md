@@ -13,6 +13,7 @@ into the relevant module.
 | Note creation and commit receipts | [memory_save.py](second_brain_mcp/memory_save.py) |
 | Context retrieval | [recall_service.py](second_brain_mcp/recall_service.py) |
 | Page metadata and indexing | [schema.md](schema.md) |
+| Local citation viewer | [view_wiki.py](scripts/view_wiki.py) |
 | Synthetic evaluation cases | [tests/evals](tests/evals/) |
 
 ## Propose a change
@@ -71,6 +72,28 @@ If you change the optional messaging adapter, run its Node.js tests as well.
 node deploy/openclaw-native-drafts.test.mjs
 ```
 
+For changes to the wiki viewer, also run the browser test with Node.js,
+npm and Chrome or Chromium. It looks for `google-chrome`, `chromium` or
+`chromium-browser` on your PATH. To use another location, set `CHROME_PATH`
+to the browser executable. Only the test uses Playwright.
+
+```sh
+npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
+python3 tests/browser/wiki_viewer.py
+```
+
+This launches the demo and a temporary scoped citation, checks the source
+in the browser and verifies that restarting invalidates the old access code.
+
+The two hosted checks also use Chrome. The first needs nginx and OpenSSL.
+The second requires a local Docker Engine and Compose 2.24.4 or newer.
+Both use disposable certificates, a generated key and loopback HTTPS.
+
+```sh
+python3 tests/browser/hosted_viewer.py
+python3 tests/browser/compose_viewer.py
+```
+
 After committing, run the release checks. The verifier exports the selected
 commit into a temporary directory, installs the locked dependencies and runs
 the test suite and evaluations. Uncommitted changes are outside that export.
@@ -87,7 +110,10 @@ provider-backed retrieval. The local release checks work with synthetic data.
 [CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and
 manual runs from the Actions tab. It verifies the checked-out commit (the
 proposed merge on a pull request), runs the Node.js adapter tests and checks
-the disposable demo with `uv run --locked python scripts/setup_agent.py demo`.
+the disposable agent demo. Chrome tests exercise the local viewer, an HTTPS
+site using nginx and OpenSSL, and a fresh Caddy installation with Docker
+Engine and Compose 2.24.4 or newer. The hosted tests use local certificates
+and the Compose test verifies that the running wiki mount is read-only.
 A separate job scans the checkout and full Git history with Gitleaks. Both
 jobs have read-only access and require no vault, provider keys or live service.
 

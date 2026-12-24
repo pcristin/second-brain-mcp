@@ -1,0 +1,121 @@
+"""Self-contained reader pages. Only application assets supply markup."""
+import base64
+from datetime import date
+import hashlib
+from html import escape
+from pathlib import Path
+
+from .viewer_markdown import render_markdown
+
+
+_CSS = Path(__file__).with_name("viewer.css").read_text(encoding="utf-8")
+_ART = Path(__file__).with_name("viewer_art.svg").read_text(encoding="utf-8")
+_STYLE_HASH = base64.b64encode(hashlib.sha256(_CSS.encode()).digest()).decode()
+CSP = (
+    "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; "
+    f"style-src 'sha256-{_STYLE_HASH}'"
+)
+
+
+def _icon(name):
+    return f'<svg class="{name}" aria-hidden="true"><use href="#{name}"></use></svg>'
+
+
+def _layout(main, *, reading=False, sign_out=False):
+    logout = ('<form class="logout" method="post" action="/viewer/logout">'
+              '<button type="submit">Sign out</button></form>' if sign_out else "")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiki reader · Second Brain</title>
+<style>{_CSS}</style>
+</head>
+<body class="{'reading' if reading else 'gate'}">
+{_ART}
+<header><div class="wrap bar">
+  <div class="brand">{_icon("pages")}Second Brain <span>Wiki reader</span></div>
+  <div class="mode">{_icon("lock-keyhole")}Read only</div>
+  {logout}
+</div></header>
+<main>{main}</main>
+</body>
+</html>"""
+
+
+def message(title, text, *, hosted=False):
+    return _layout(f"""<section class="panel">
+<div class="cover">{_icon("network")}</div>
+<div class="prompt"><h1>{escape(title)}</h1><p>{escape(text)}</p></div>
+</section>""", sign_out=hosted)
+
+
+def unlock(*, invalid=False, hosted=False):
+    if hosted:
+        title, label, action = "Sign in to your wiki", "Viewer key", "/viewer/open"
+        hint = "Use your private viewer key to read the selected citation."
+        failure = "That key didn’t match. Check your viewer key and try again."
+    else:
+        title, label, action = "Open your citation", "Access code", "/open"
+        hint = "Paste the access code from your terminal to read the selected wiki page."
+        failure = "That code didn’t match. Check your terminal and try again."
+    error = f'<p id="code-error" role="alert">{failure}</p>' if invalid else ""
+    feedback = ('aria-invalid="true" aria-describedby="code-error expiry"' if invalid
+                else 'aria-describedby="expiry"')
+    return _layout(f"""<section class="panel">
+<div class="cover">{_icon("network")}</div>
+<div class="prompt">
+  <h1>{title}</h1>
+  <p>{hint}</p>
+  <form method="post" action="{action}" autocomplete="{'on' if hosted else 'off'}">
+    <label for="code">{label}</label>
+    <input type="password" id="code" name="code" required maxlength="64"
+           autocomplete="{'current-password' if hosted else 'one-time-code'}"
+           spellcheck="false" autocapitalize="none" autofocus {feedback}>
+    {error}
+    <button type="submit">{'Sign in' if hosted else 'Open citation'} {_icon("arrow-right")}</button>
+  </form>
+  <p id="expiry">{_icon("clock-3")}{'Sessions last 10 minutes' if hosted else 'Code expires 10 minutes after launch'}</p>
+</div>
+</section>""")
+
+
+def _created(value):
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return "Date unknown"
+    return f'<time datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time>'
+
+
+def citation(page, *, hosted=False):
+    body = render_markdown(page["content"], title=page["title"])
+    status = escape(page["status"].capitalize())
+    return _layout(f"""<div class="cover">
+  <div class="wrap heading">
+    <div>
+      <div class="kind">{_icon("file-text")}{escape(page["page_type"])}</div>
+      <h1 dir="auto">{escape(page["title"])}</h1>
+      <div class="meta"><span class="status">{status}</span>
+      {_icon("calendar-days")}{_created(page["created"])}</div>
+    </div>
+    {_icon("network")}
+  </div>
+</div>
+<div class="wrap columns">
+  <article aria-label="Page text" dir="auto">{body or '<p>This page has no body text.</p>'}</article>
+  <aside aria-labelledby="source">
+    <h2 id="source">{_icon("badge-check")}Verified source</h2>
+    <dl>
+      <dt>Wiki path</dt><dd><code>{escape(page["path"])}</code></dd>
+      <dt>SHA-256</dt><dd><code>{escape(page["content_sha256"])}</code></dd>
+    </dl>
+    <details>
+      <summary>What was verified? {_icon("chevron-down")}</summary>
+      <p>The file matched the citation’s SHA-256 digest when you opened it, including
+      metadata and line endings. The check covers this file only. Links may show
+      current page titles or be omitted.</p>
+    </details>
+  </aside>
+</div>""", reading=True, sign_out=hosted)

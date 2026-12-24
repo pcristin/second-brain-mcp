@@ -80,6 +80,47 @@ protected pages including people and goals, sensitive material, hidden
 directories, symlinks and hard links. It builds its own listing because
 wiki indexes, activity logs and generated navigation can name hidden pages.
 
+## Open a citation in your browser
+
+Run this local mode on the computer with the browser. For a remote machine,
+follow [the authenticated HTTPS setup](viewer-hosting.md) instead.
+
+From the checkout on your own computer, run the following in a private
+terminal with Python 3.12 on a POSIX system. The demo creates a disposable
+wiki containing a single Moon Garden decision.
+
+```sh
+python3 scripts/view_wiki.py --demo
+```
+
+1. Open the printed `http://127.0.0.1` address, including the port, on the
+   same computer. Paste the terminal code and select **Open citation**.
+2. Read **Why triangles?** and compare the wiki path and SHA-256 under
+   **Verified source**. Expand **What was verified?** for the scope of the check.
+3. Close the tab and press Ctrl+C in the terminal. The viewer also stops
+   automatically ten minutes after launch. Stopping it invalidates the code
+   and removes the demo. A page already visible in a browser can stay visible.
+
+For your own citation, use the `page` and `digest` values from the
+[terminal reader](#read-a-wiki-citation-offline) above. Include the same
+`--scope` if you selected a project.
+
+```sh
+python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --open "$page" --sha256 "$digest"
+```
+
+The viewer rechecks visibility and the original file digest on every open.
+If the file changed, check the updated citation before launching again.
+It renders headings, paragraphs, emphasis, quotes, lists and code. It uses
+the same link filtering as the terminal reader, shows raw HTML as text and
+loads no remote images, fonts or scripts.
+
+This is a single-owner loopback service. Keep the code private, avoid
+recorded terminals and never forward the port. The code goes in the form
+body. The viewer sets no cookies, writes no request logs and sends
+`Cache-Control: no-store`. It never starts MCP or calls a provider. Enabling
+writes in your MCP configuration gives the viewer no editing permissions.
+
 ## Checking an OAuth connection
 
 Keep the private OAuth database outside the application checkout. Preserve

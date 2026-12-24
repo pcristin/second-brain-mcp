@@ -48,6 +48,10 @@ The local wiki reader verified the same citation.
 Verified read-only MCP recall. Temporary vault removed.
 ```
 
+For a separate, hands-on demo, you can [open the Moon Garden decision in
+your browser](configuration.md#open-a-citation-in-your-browser) from a
+private terminal. Keep the access code out of agent chats.
+
 ## 2. Connect a client
 
 Only do this when you want a persistent vault. Keep the checkout in a location

@@ -1,0 +1,40 @@
+[Unit]
+Description=Read-only Second Brain citation viewer
+After=local-fs.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+Group=www-data
+RuntimeDirectory=second-brain-viewer
+RuntimeDirectoryMode=0750
+UMask=0007
+LoadCredential=viewer.key:/etc/second-brain-viewer/viewer.key
+# systemd can supply a root-owned credential with a named-user ACL. Copy it
+# as the service user into the volatile runtime directory with mode 0600.
+ExecStartPre=/usr/bin/install -m 0600 %d/viewer.key %t/second-brain-viewer/viewer.key
+WorkingDirectory=/opt/second-brain-viewer/current
+ExecStart=/usr/bin/python3 -I -B -S scripts/view_wiki.py --demo \
+    --https-origin https://mcp.example.org \
+    --socket %t/second-brain-viewer/viewer.sock --key-file %t/second-brain-viewer/viewer.key
+Restart=on-failure
+RestartSec=5s
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/srv -/etc/letsencrypt -/etc/second-brain-viewer
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+TasksMax=32
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

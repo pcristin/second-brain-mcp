@@ -1,0 +1,17 @@
+{$VIEWER_HOST} {
+    redir / /viewer/ 303
+    redir /viewer /viewer/ 303
+    @reader path /viewer/ /viewer/open /viewer/logout
+    handle @reader {
+        request_body {
+            max_size 256
+        }
+        reverse_proxy unix//run/viewer/viewer.sock {
+            header_up Host {http.request.hostport}
+            header_up -Authorization
+        }
+    }
+    handle {
+        respond 404
+    }
+}

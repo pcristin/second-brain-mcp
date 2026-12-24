@@ -20,6 +20,23 @@ Second Brain is a local-first [Model Context Protocol](https://modelcontextproto
 (MCP) server. Connect your clients to one Git-backed vault. You choose what
 to save, can see what changed, and can search it without a model API key.
 
+**Read a decision in your browser.** From the checkout, run this in a private
+terminal on your computer with Python 3.12 on a POSIX system.
+
+```sh
+python3 scripts/view_wiki.py --demo
+```
+
+Open the printed local address and paste the access code. Read why the Moon
+Garden volunteers chose triangles and check the file under **Verified source**.
+The [read-only viewer](docs/configuration.md#open-a-citation-in-your-browser)
+removes the sample vault after ten minutes or when you press Ctrl+C.
+
+**Reading from another device?** [Host the viewer on a VPS](docs/viewer-hosting.md)
+and bookmark the HTTPS page. The Docker Compose setup includes a web server,
+automatic certificates and a private viewer key. You can also use an existing
+nginx site.
+
 ## Agent quick start
 
 From a checkout with Git, Python 3.12 and [uv](https://docs.astral.sh/uv/),
