@@ -236,7 +236,7 @@ class ProtocolTests(unittest.TestCase):
             meta, rows = load_run(out)
             self.assertEqual(len(rows), 30)
             self.assertEqual(meta["engines"], ["second"])
-            self.assertEqual((out/"report.md").read_text(), render(meta, rows))
+            self.assertEqual((out/"report.md").read_text(encoding="utf-8"), render(meta, rows))
             with self.assertRaises(FileExistsError):
                 run("smoke", ("second",), out, repeats=1)
             path = out/"rows.jsonl"

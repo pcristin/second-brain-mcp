@@ -1,4 +1,5 @@
 """Local child-process regressions. No peer installations or customer data."""
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,8 @@ def worker(script):
 
 
 class WorkerTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux") and Path("/proc/self/status").is_file(),
+                         "requires Linux VmHWM")
     def test_parent_resident_pages_do_not_pollute_worker_high_water_mark(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Linux getrusage maxrss can retain the launcher's resident

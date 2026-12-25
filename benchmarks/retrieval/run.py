@@ -19,9 +19,10 @@ import time
 
 from scripts.build_retrieval_corpus import frozen_files
 from scripts.longmemeval_corpus import SHA256, add_history, histories
-from .client import Client, ENGINES, AdapterError, DEADLINE
-from .metrics import K, CHARACTERS, SEED, score
-from .report import PROTOCOL, case_digest, render, summary
+from .client import Client, ENGINES, AdapterError
+from .metrics import SEED, score
+from .protocol import PROTOCOL, settings_for
+from .report import case_digest, render, summary
 from .tools import provenance
 
 
@@ -82,9 +83,25 @@ def add_query(digest, case):
     digest.update(json.dumps([case["id"], case["query"]], separators=(",", ":")).encode() + b"\n")
 
 
+def host_info():
+    try:
+        lines = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines()
+        cpu = next((line.partition(":")[2].strip() for line in lines if line.startswith("model name")), None)
+    except OSError:
+        cpu = None
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cores = os.cpu_count()
+    try:
+        page_size, pages = os.sysconf("SC_PAGE_SIZE"), os.sysconf("SC_PHYS_PAGES")
+        ram = page_size * pages // 1048576 if min(page_size, pages) > 0 else None
+    except (AttributeError, OSError, ValueError):
+        ram = None
+    return {"cpu": cpu, "cores": cores, "ram_mib": ram}
+
+
 def local_info(tools=None):
-    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                if line.startswith("model name")), platform.machine())
     runtime = [*(ROOT / "second_brain_mcp").rglob("*.py"), ROOT / "uv.lock", ROOT / "pyproject.toml"]
     harness = [*HERE.glob("*.py"), *(HERE / "adapters").glob("*.py"), *(HERE / "adapters").glob("*.mjs"),
                HERE / "reproduce.sh", HERE / "tools/install", HERE / "tools/provenance.py",
@@ -93,9 +110,8 @@ def local_info(tools=None):
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True)
     dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain"], capture_output=True)
     return {
-        "cpu": cpu, "cores": len(os.sched_getaffinity(0)), "os": platform.system(),
+        **host_info(), "os": platform.system(),
         "kernel": platform.release(), "platform": platform.machine(), "python": platform.python_version(),
-        "ram_mib": os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 1048576,
         "runtime_sha256": tree_hash(runtime), "harness_sha256": tree_hash(harness),
         "revision": commit.stdout.strip() if not commit.returncode else None,
         "dirty": bool(dirty.stdout) if not dirty.returncode else None,
@@ -114,7 +130,6 @@ def record_md(suite, engines, tools, scratch, repeats, emit, settings):
         start = time.perf_counter()
         counts = frequencies(corpus.values())
         cases = [dict(q, query=keyword_query(q["query"], counts)) for q in cases]
-        settings["reformulation"] = "two-lowest-positive-document-frequencies-v1"
         prep_ms = round((time.perf_counter() - start) * 1000, 4)
     else:
         prep_ms = 0
@@ -139,7 +154,8 @@ def record_md(suite, engines, tools, scratch, repeats, emit, settings):
             negative, error, _ = client.search("zzqnonsensecontrolxqz")
             if error or negative:
                 raise AdapterError("negative control failed")
-            client.inspect()
+            if client.inspect() != costs[name]["index_sha256"]:
+                raise AdapterError("index changed at restart")
             costs[name]["cold_ms"] = ms
         for rep, case, order in orders(cases, engines, repeats):
             for name in order:
@@ -155,6 +171,7 @@ def record_histories(source, engines, tools, scratch, emit):
     # A new process, home, project, database and context for every question.
     # These are one-shot searches. Never report them as warmed repetitions.
     records = {name: [] for name in engines}
+    indexes = {name: sha256() for name in engines}
     support = defaultdict(set)
     digest = sha256()
     query_digest = sha256()
@@ -174,6 +191,7 @@ def record_histories(source, engines, tools, scratch, emit):
             with Client(name, scratch, docs, tools) as client:
                 cost = client.prepare(restart=False)
                 emit(observation(case, client, 0))
+            indexes[name].update(f"{case['id']} {cost['index_sha256']}\n".encode())
             records[name].append(dict(cost, peak_kib=client.peak_kib))
         if (i + 1) % 10 == 0:
             print(f"Verified {i + 1} of 500 isolated histories", file=sys.stderr, flush=True)
@@ -184,7 +202,7 @@ def record_histories(source, engines, tools, scratch, emit):
         if len({(s["version"], s["runtime"]) for s in samples}) != 1:
             raise ValueError("adapter version changed during experiment")
         costs[name].update(peak_kib=max(s["peak_kib"] for s in samples), version=samples[0]["version"],
-                           runtime=samples[0]["runtime"],
+                           runtime=samples[0]["runtime"], index_sha256=indexes[name].hexdigest(),
                            documents=sum(s["documents"] for s in samples))
     # Only opaque question IDs travel. A pair can share multiple sessions.
     shared = sorted(sorted(group) for group in support.values() if len(group) > 1)
@@ -216,9 +234,7 @@ def run(suite, engines, out, *, tools=None, repeats=5, source=None, style="natur
     out.mkdir(mode=0o700)
     rows = []
     raw = out / "rows.jsonl"
-    settings = {"k": K, "characters_per_rank": CHARACTERS, "deadline_seconds": DEADLINE,
-                "seed": SEED, "transport": "local-stdio", "model_calls": 0, "query_style": style,
-                "basic_index_concurrency": 1}
+    settings = settings_for(style)
     with tempfile.TemporaryDirectory() as scratch, raw.open("xb") as fp:
         def emit(row):
             rows.append(row)

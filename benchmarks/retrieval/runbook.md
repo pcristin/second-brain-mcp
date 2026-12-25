@@ -122,6 +122,12 @@ manifest. Query latency starts after this step for every engine.
 - `manifest.json` records revision and working tree state, Python and engine
   versions, machine characteristics, resource costs, settings, input and
   query fingerprints and the digest of the uncompressed measurement rows.
+  Each engine's `index_sha256` hashes compact JSON of the sorted inspected
+  path and content-hash pairs, including Basic Memory's documented
+  whitespace handling. This records indexed content, independent of the
+  physical database layout. For LongMemEval-S, hash one line per history
+  in input order with the opaque question ID, a space, this index digest
+  and a line feed.
   For LongMemEval-S, `shared_sessions` has one list of opaque question IDs
   per shared supporting body. The same pair can share several sessions.
   We discard the body hashes after recording these links.
@@ -147,7 +153,8 @@ manifest. Query latency starts after this step for every engine.
   paired analysis after grouping connected question families. This
   changes which questions are sampled together. Every question keeps
   its original weight. The primary analysis remains in `paired`.
-- `report.md` gives the tables. Clock time includes the local JSON request,
+- `report.md` gives the tables and effective command with local paths
+  replaced by shell variables. Clock time includes the local JSON request,
   native retrieval, excerpt selection, serialization and response validation.
   Percentiles use nearest rank over actual attempts, including timeouts.
   Peak memory uses Linux `VmHWM` for the worker just before shutdown,
@@ -172,7 +179,10 @@ python3 -m benchmarks.retrieval.report "$work/full/held-out" --verify
 
 Before publishing, inspect the raw rows and metadata for private content
 and check the revision, clean tree and tool versions. The archive command
-writes a verified copy with gzip-compressed JSON Lines. Keep the original
+writes a verified copy with gzip-compressed JSON Lines. It checks
+metadata and nested fields against the protocol and rebuilds the files
+from validated records. It cannot determine whether a host string or
+an allowed value is sensitive. Review those fields. Keep the original
 LongMemEval-S download and every rendered history out of Git.
 
 ```sh
@@ -182,7 +192,8 @@ python3 -m benchmarks.retrieval.report "$work/full/held-out" --archive "$work/pu
 For a repeatability check on one clean revision, run the same protocol
 again in new directories. The following command checks every rank, error,
 character count and evidence match in order. Elapsed time is allowed to
-vary. The environments and query settings must match. A repeat is a check
+vary. The workload, environment, worker versions, document counts
+and index digests must match. A repeat is a check
 on the measurement process and adds no new questions.
 
 ```sh
@@ -207,8 +218,9 @@ in clean abstentions, so a failed query cannot count as a new success.
 On LongMemEval-S, `by_support` gives the sensitivity check for the same
 revision comparison. Follow each Markdown ID into the generated query
 and judgment files to inspect the evidence. A timing difference appears only for
-matching machine characteristics, the same engine lineup and complete
-timing samples. It remains sensitive to system load.
+matching, known machine characteristics, the same engine lineup and
+complete timing samples. A missing CPU model or memory count disables
+the timing comparison. It remains sensitive to system load.
 Review the actual misses and uncertainty before
 drawing conclusions. Once a held-out example guides a ranking fix, track
 it as a regression and use a fresh version for an independent comparison.

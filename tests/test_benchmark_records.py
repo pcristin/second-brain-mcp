@@ -21,7 +21,7 @@ class RecordsTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
         cls.out = Path(cls.temp.name) / "smoke"
-        info = dict(run.local_info(), dirty=False, revision="f"*40)
+        info = dict(run.local_info(), dirty=False, revision="f"*40, cpu="Test CPU", cores=2, ram_mib=1024)
         with patch.object(run, "local_info", return_value=info):
             run.run("smoke", ["second"], cls.out, repeats=1)
         cls.meta, cls.rows = report.load_run(cls.out)
@@ -37,6 +37,69 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual(self.meta["settings"]["characters_per_rank"], 400)
         self.assertEqual(self.meta["settings"]["k"], 5)
         self.assertNotIn(self.temp.name, json.dumps(self.meta))
+
+    def test_index_digest_is_a_fingerprint_of_inspected_path_and_hash_pairs(self):
+        docs = run.dataset("smoke")[0]
+        pairs = sorted([name, sha256(content).hexdigest()] for name, content in docs.items())
+        expected = sha256(json.dumps(pairs, separators=(",", ":")).encode()).hexdigest()
+        self.assertEqual(self.meta["costs"]["second"]["index_sha256"], expected)
+        self.assertNotEqual(self.meta["snapshot_sha256"], expected)
+
+    def test_missing_platform_counters_allow_scoring_but_disable_latency_comparison(self):
+        with patch.object(Path, "read_text", side_effect=FileNotFoundError), \
+                patch.object(run.os, "sched_getaffinity", create=True, side_effect=AttributeError), \
+                patch.object(run.os, "cpu_count", return_value=4), \
+                patch.object(run.os, "sysconf", side_effect=ValueError):
+            info = run.local_info()
+        self.assertEqual((info["cpu"], info["cores"], info["ram_mib"]), (None, 4, None))
+        data = (dict(self.meta, environment=info), self.rows)
+        with patch.object(report, "load_run", return_value=data):
+            result = report.baseline("old", "new")
+        self.assertIsNone(result["latency_delta_ms"])
+        self.assertEqual(result["coverage_at_5"]["delta"], 0)
+
+    def test_repeat_checks_engine_runtime_index_and_fixture_but_allows_measured_cost_drift(self):
+        changed = deepcopy(self.meta)
+        changed["costs"]["second"]["index_ms"] += 10
+        with patch.object(report, "load_run", side_effect=[(self.meta, self.rows), (changed, self.rows)]):
+            self.assertEqual(report.repeat_count("old", "new"), 30)
+        for field in ("corpus_manifest_sha256", "external_sha256", "shared_sessions", "engines",
+                      "repetitions", "environment", "runtime", "version", "documents", "index_sha256"):
+            other = deepcopy(changed)
+            if field in ("runtime", "version", "documents", "index_sha256"):
+                other["costs"]["second"][field] = "changed"
+            else:
+                other[field] = "changed"
+            with self.subTest(field=field), patch.object(report, "load_run",
+                    side_effect=[(self.meta, self.rows), (other, self.rows)]), self.assertRaises(ValueError):
+                report.repeat_count("old", "new")
+
+    def test_publication_checks_nested_metadata_and_protocol_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "run", Path(tmp) / "archive"
+            source.mkdir()
+            for path in self.out.iterdir():
+                (source / path.name).write_bytes(path.read_bytes())
+            for field, value in [
+                ("private_note", "PRIVATE"), ("environment.trace", "PRIVATE"),
+                ("environment.cpu", "/private/config"), ("environment.peer_install", {"trace": "PRIVATE"}),
+                ("costs.second.startup_ms", -1), ("costs.second.trace", "PRIVATE"),
+                ("costs.second.runtime", "PRIVATE"), ("costs.second.index_sha256", "PRIVATE"),
+                ("settings.seed", 0), ("settings.model_calls", 1), ("settings.deadline_seconds", 0),
+                ("settings.transport", "http"), ("settings.basic_index_concurrency", False),
+                ("settings.reformulation", "unknown"), ("settings.trace", "PRIVATE"),
+            ]:
+                meta = deepcopy(self.meta)
+                *path, attr = field.split(".")
+                current = meta
+                for part in path:
+                    current = current[part]
+                current[attr] = value
+                (source / "manifest.json").write_bytes(json.dumps(meta).encode())
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    report.archive(source, target)
+                if target.exists():
+                    self.fail("archive created before validation")
 
     def test_external_summary_checks_other_positives_apart_from_temporal_questions(self):
         positives = [row for row in self.rows if row["expected"]]
@@ -90,6 +153,7 @@ class RecordsTests(unittest.TestCase):
     def test_impossible_or_leaking_rows_fail_before_summary(self):
         positive = next(row for row in self.rows if row["expected"])
         for edits in ({"characters": 1, "ranks": [], "evidence_ranks":[]},
+                      {"characters": 0, "ranks": positive["expected"], "evidence_ranks": [1]},
                       {"latency_ms": True}, {"latency_ms": float("nan")},
                       {"evidence_ranks": None}, {"rep": False}, {"answer": "PRIVATE"},
                       {"id": "PRIVATE"}, {"engine": "external"}, {"error":"leaked response"},
@@ -103,10 +167,13 @@ class RecordsTests(unittest.TestCase):
                 report.validate_rows({**self.meta, **change}, self.rows)
 
     def test_tables_separate_requests_from_questions_and_expose_per_slice_latency(self):
-        content = (self.out / "report.md").read_text()
+        content = (self.out / "report.md").read_text(encoding="utf-8")
+        self.assertIn("--suite smoke --style natural --repeats 1 --engines second", content)
+        self.assertNotIn("--tools", content)
+        self.assertNotIn(self.temp.name, content)
         self.assertIn("Questions | Requests | False positives", content)
         self.assertIn("Quotes@5 | p50 ms | p95 ms | Errors |", content)
-        metrics = json.loads((self.out / "summary.json").read_text())["engines"]["second"]["overall"]
+        metrics = json.loads((self.out / "summary.json").read_bytes())["engines"]["second"]["overall"]
         self.assertEqual(metrics["positive_requests"], 25)
         self.assertEqual(metrics["positives"], 25)
         self.assertEqual(metrics["observations"], 30)
@@ -223,6 +290,12 @@ class ControlTests(unittest.TestCase):
             rows = []
             ret = run.record_histories(None, ["second"], None, tmp, rows.append)
             self.assertEqual(ret[0], 2)
+            digest = sha256()
+            for docs, case in histories:
+                pairs = sorted([name, sha256(content).hexdigest()] for name, content in docs.items())
+                index = sha256(json.dumps(pairs, separators=(",", ":")).encode()).hexdigest()
+                digest.update(f"{case['id']} {index}\n".encode())
+            self.assertEqual(ret[2]["second"]["index_sha256"], digest.hexdigest())
             self.assertEqual(len(rows), 2)
             self.assertEqual([item["ranks"] for item in rows], [[doc], [doc]])
             self.assertEqual(len({root for root, _, _ in inputs}), 2)
@@ -244,7 +317,8 @@ class ControlTests(unittest.TestCase):
             cases.append((docs, {"id": ids[i], "topic": f"{i:016x}", "query": "example",
                                  "category": "test", "expected_paths": list(docs)[:-1]}))
 
-        cost = dict(startup_ms=2, index_ms=1, auxiliary_bytes=5, version="1", runtime="test", documents=1)
+        cost = dict(startup_ms=2, index_ms=1, auxiliary_bytes=5, version="1", runtime="test", documents=1,
+                    index_sha256="a"*64)
         with tempfile.TemporaryDirectory() as tmp, patch.object(run, "histories", return_value=cases), \
                 patch.object(Client, "prepare", return_value=cost), \
                 patch.object(Client, "search", return_value=([], "", 1)):
@@ -296,9 +370,10 @@ class ControlTests(unittest.TestCase):
             self.assertEqual([r["ranks"] for r in rows], [[doc], []])
             self.assertTrue(all(r["evidence_ranks"] is None for r in rows))
             for file in directory.iterdir():
-                text = file.read_text().casefold()
+                text = file.read_text(encoding="utf-8").casefold()
                 self.assertFalse(any(word in text for word in (query, "curtains", "vase")))
-            overall = json.loads((directory / "summary.json").read_text())["engines"]["second"]["overall"]
+            overall = json.loads((directory / "summary.json").read_bytes())["engines"]["second"]["overall"]
             self.assertEqual(overall["no_answer"]["abstentions"], 1)
             self.assertEqual(overall["coverage_at_5"], 1)
             self.assertIsNone(overall["excerpt_coverage_at_5"])
+            self.assertIn('--source "$SOURCE"', (directory / "report.md").read_text(encoding="utf-8"))

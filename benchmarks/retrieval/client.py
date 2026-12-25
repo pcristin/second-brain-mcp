@@ -35,8 +35,8 @@ def worker_peak(pid):
     # On Linux getrusage can include the parent's resident memory across
     # exec. VmHWM measures this worker's address space since exec.
     try:
-        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-            if line.startswith("VmHWM:"):
+        for line in Path(f"/proc/{pid}/status").read_bytes().splitlines():
+            if line.startswith(b"VmHWM:"):
                 return int(line.split()[1])
     except OSError:
         pass
@@ -179,17 +179,18 @@ class Client:
             expected.append([path, sha256(body).hexdigest()])
         if sorted(indexed) != sorted(expected):
             raise AdapterError("invalid")
+        return sha256(json.dumps(sorted(indexed), separators=(",", ":")).encode()).hexdigest()
 
     def prepare(self, *, restart):
         startup_ms = self.start()
         start = time.perf_counter()
         self.request({"op": "index"})
         index_ms = elapsed(start)
-        self.inspect()
+        index_digest = self.inspect()
         disk = sum(f.stat().st_size for f in self.base.rglob("*") if f.is_file()
                    and not f.is_relative_to(self.base / "project/wiki"))
         record = {"version": self.version, "runtime": self.runtime, "startup_ms": startup_ms, "index_ms": index_ms,
-                  "auxiliary_bytes": disk, "documents": len(self.corpus)}
+                  "auxiliary_bytes": disk, "documents": len(self.corpus), "index_sha256": index_digest}
         if restart:
             self.close()
             record["restart_ms"] = self.start()

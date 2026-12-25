@@ -12,9 +12,11 @@ import re
 
 from .metrics import CHARACTERS, DRAWS, K, SEED, aggregate, compare, movement, percentile, summarize, timed
 from .client import ENGINES
+from .protocol import INDEX_FIELDS, validate_manifest, validate_public
 
 
-PROTOCOL = "retrieval-comparison-v1"
+WORKLOAD = ("protocol", "suite", "snapshot_sha256", "case_digest", "query_sha256", "repetitions",
+            "questions", "settings", "corpus_manifest_sha256", "external_sha256", "shared_sessions")
 LABELS = ("id", "topic", "category", "domain", "language", "period", "expected", "note_length", "evidence_position")
 ROW_FIELDS = set(LABELS) | {"engine", "rep", "ranks", "evidence_ranks", "characters",
                            "latency_ms", "error", "truncated"}
@@ -87,7 +89,7 @@ def validate_rows(meta, rows):
             raise ValueError("incorrect evidence denominator")
         if evidence is not None:
             if (not isinstance(evidence, list) or any(type(i) is not int or i < 1 or i > len(ranks) for i in evidence)
-                    or not row["expected"] or sorted(evidence) != evidence):
+                    or row["characters"] < len(evidence) or sorted(evidence) != evidence):
                 raise ValueError("invalid evidence rank")
             found = {ranks[i - 1] for i in evidence}
             if len(found) != len(evidence) or not found.issubset(row["expected"]):
@@ -109,9 +111,10 @@ def validate_rows(meta, rows):
 def load_run(directory):
     root = Path(directory)
     meta = json.loads((root / "manifest.json").read_bytes())
+    validate_manifest(meta)
     data = read_rows(root)
-    if meta["protocol"] != PROTOCOL or sha256(data).hexdigest() != meta["rows_sha256"]:
-        raise ValueError("different protocol or changed rows")
+    if sha256(data).hexdigest() != meta["rows_sha256"]:
+        raise ValueError("changed rows")
     rows = [json.loads(line) for line in data.splitlines()]
     validate_rows(meta, rows)
     return meta, rows
@@ -139,28 +142,52 @@ def same_results(left, right):
     return without_times(left) == without_times(right)
 
 
-def verify(directory):
-    root = Path(directory)
-    meta, rows = load_run(root)
+def same_workload(old, new):
+    return all(old.get(k) == new.get(k) for k in WORKLOAD)
+
+
+def repeat_count(previous, current):
+    first, left = load_run(previous)
+    second, right = load_run(current)
+    if (not same_workload(first, second)
+            or first["engines"] != second["engines"] or first["environment"] != second["environment"]
+            or any(first["costs"][e][k] != second["costs"][e][k] for e in first["engines"] for k in INDEX_FIELDS)
+            or not same_results(left, right)):
+        raise ValueError("inconsistent repeat")
+    return len(left)
+
+
+def verified_output(root, meta, rows):
     data = summary(meta, rows)
-    if (render(meta, rows, data).encode() != (root / "report.md").read_bytes()
-            or data != json.loads((root / "summary.json").read_bytes())):
+    table = render(meta, rows, data).encode()
+    if table != (root / "report.md").read_bytes() or data != json.loads((root / "summary.json").read_bytes()):
         raise ValueError("the report or summary differs from the recorded observations")
+    return data, table
+
+
+def verify(directory):
+    verified_output(Path(directory), *load_run(directory))
 
 
 def archive(directory, destination):
     """Make a compact, reproducible copy. Only the four report files travel."""
     root = Path(directory)
-    environment = load_run(root)[0]["environment"]
-    if environment["dirty"] is not False or not re.fullmatch(r"[a-f0-9]{40}", environment["revision"] or ""):
-        raise ValueError("public reports need a clean Git revision")
-    verify(root)
+    meta, rows = load_run(root)
+    validate_public(meta, rows)
+    # Publish only the parsed records. Do not copy unchecked file contents
+    # or read the inputs again between verification and export.
+    raw = b"".join((json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n").encode() for row in rows)
+    if sha256(raw).hexdigest() != meta["rows_sha256"]:
+        raise ValueError("rows must use the runner's canonical encoding")
+    data, table = verified_output(root, meta, rows)
     destination.mkdir(mode=0o700)
-    for filename in ("manifest.json", "summary.json", "report.md"):
-        (destination / filename).write_bytes((root / filename).read_bytes())
+    for filename, value in (("manifest.json", meta), ("summary.json", data)):
+        (destination / filename).write_text(json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n",
+                                            encoding="utf-8")
+    (destination / "report.md").write_bytes(table)
     with (destination / "rows.jsonl.gz").open("xb") as target:
         with gzip.GzipFile(fileobj=target, mode="wb", filename="", mtime=0) as compressed:
-            compressed.write(read_rows(root))
+            compressed.write(raw)
     verify(destination)
 
 
@@ -187,9 +214,7 @@ def baseline(previous, current, engine="second"):
     """Pair two revisions without pooling machines or mixing workloads."""
     old, old_rows = load_run(previous)
     new, new_rows = load_run(current)
-    shared = ("suite", "snapshot_sha256", "case_digest", "query_sha256", "repetitions", "settings",
-              "corpus_manifest_sha256", "external_sha256", "shared_sessions")
-    if any(old.get(k) != new.get(k) for k in shared):
+    if not same_workload(old, new):
         raise ValueError("comparison requires the same snapshot, labels, budget and repetitions")
     left = [r for r in new_rows if r["engine"] == engine]
     right = [r for r in old_rows if r["engine"] == engine]
@@ -200,7 +225,7 @@ def baseline(previous, current, engine="second"):
     differences["latency_delta_ms"] = None
     fields = ("cpu", "cores", "os", "kernel", "platform", "python", "ram_mib")
     if (old["engines"] == new["engines"] and len(timed(left)) == len(timed(right)) == len(left)
-            and all(old["environment"][k] == new["environment"][k] for k in fields)):
+            and all(old["environment"][k] and old["environment"][k] == new["environment"][k] for k in fields)):
         differences["latency_delta_ms"] = {
             label: round(percentile([r["latency_ms"] for r in left], p)
                          - percentile([r["latency_ms"] for r in right], p), 4)
@@ -211,6 +236,18 @@ def baseline(previous, current, engine="second"):
 
 def fmt(value):
     return "—" if value is None else f"{value:.3f}"
+
+
+def command(meta):
+    """Record the effective invocation without any local installation or data path."""
+    line = (f".venv/bin/python -m benchmarks.retrieval.run --suite {meta['suite']} "
+            f"--style {meta['settings']['query_style']} --repeats {meta['repetitions']} "
+            f"--engines {' '.join(meta['engines'])}")
+    if set(meta["engines"]) - {"second"}:
+        line += ' --tools "$TOOLS"'
+    if meta["suite"] == "longmemeval":
+        line += ' --source "$SOURCE"'
+    return line + ' --out "$OUTPUT"'
 
 
 def render(meta, rows, report=None):
@@ -296,6 +333,11 @@ def render(meta, rows, report=None):
     lines.extend(["", "All engines use local stdio and clean application homes. Peak memory covers the worker. "
                   "Auxiliary storage excludes the Markdown input and dependencies. See the manifest for environment, "
                   "versions and digests. See the JSON summary for all cutoffs and breakdowns.", ""])
+    lines.extend(["## Reproduce this run", "",
+                  "Use the revision from the manifest in the offline environment described in the runbook. "
+                  "Set OUTPUT to a new directory outside the checkout. For peer runs set TOOLS to the installed "
+                  "libraries. For LongMemEval-S set SOURCE to the pinned file.", "",
+                  "```sh", command(meta), "```", ""])
     return "\n".join(lines)
 
 
@@ -318,13 +360,8 @@ def main():
         elif args.archive:
             archive(args.run, args.archive)
         elif args.repeat_of:
-            first, left = load_run(args.repeat_of)
-            second, right = load_run(args.run)
-            if (any(first[k] != second[k] for k in ("settings", "environment", "suite", "snapshot_sha256",
-                                                    "query_sha256", "case_digest"))
-                    or not same_results(left, right)):
-                raise ValueError("inconsistent smoke results")
-            print(f"All {len(left)} observations matched except for timing.")
+            count = repeat_count(args.repeat_of, args.run)
+            print(f"All {count} observations matched except for timing.")
         else:
             print(render(*load_run(args.run)), end="")
     except (OSError, ValueError, TypeError, KeyError, EOFError):
