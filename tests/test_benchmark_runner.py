@@ -26,6 +26,19 @@ def sample(topic, engine, rep, *keys, **kwargs):
 
 
 class MetricTests(unittest.TestCase):
+    def test_literal_quotes_require_word_boundaries_and_preserve_case(self):
+        for text in ("xblue cloth", "blue clothX", "яblue cloth", "blue cloth2", "Blue cloth"):
+            with self.subTest(text=text):
+                answer = hits("a", "b")
+                answer[0]["passages"] = [text]
+                self.assertEqual(score(question(), "second", 0, 1, answer)["evidence_ranks"], [2])
+        answer = hits("a", "b")
+        answer[0]["passages"] = ["(blue\n   cloth),"]
+        self.assertEqual(score(question(), "second", 0, 1, answer)["evidence_ranks"], [1, 2])
+        q = question()
+        q["evidence"][0]["quote"] = "(blue cloth),"
+        self.assertEqual(score(q, "second", 0, 1, answer)["evidence_ranks"], [1, 2])
+
     def test_passage_position_slices_keep_document_success_distinct_from_visible_evidence(self):
         rows = []
         for topic, length, position in (("t1", "short", None), ("t2", "long", "early"),
@@ -232,7 +245,7 @@ class ProtocolTests(unittest.TestCase):
         from benchmarks.retrieval.report import load_run, render
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "result"
-            run("smoke", ("second",), out, repeats=1)
+            self.assertTrue(run("smoke", ("second",), out, repeats=1))
             meta, rows = load_run(out)
             self.assertEqual(len(rows), 30)
             self.assertEqual(meta["engines"], ["second"])

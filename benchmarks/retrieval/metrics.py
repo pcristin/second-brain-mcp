@@ -8,7 +8,7 @@ import random
 from statistics import fmean
 
 from scripts.build_retrieval_corpus import EXCERPT_SIZE
-from scripts.retrieval_metrics import score_case, summarize as retrieval_summary
+from scripts.retrieval_metrics import phrase_pattern, score_case, summarize as retrieval_summary
 
 
 K = 5
@@ -27,7 +27,7 @@ def score(case, engine, rep, latency_ms, hits, *, error=""):
     ranks = []
     characters = 0
     truncated = len(hits) > K
-    evidence = {f"wiki/{s['document_id']}.md": " ".join(s["quote"].split())
+    evidence = {f"wiki/{s['document_id']}.md": phrase_pattern(s["quote"], case_sensitive=True)
                 for s in case.get("evidence", [])}
     found = {}
     for rank, hit in enumerate(hits[:K], 1):
@@ -40,7 +40,7 @@ def score(case, engine, rep, latency_ms, hits, *, error=""):
             left -= len(shown)
             characters += len(shown)
             truncated |= len(shown) < len(passage)
-            if path in evidence and evidence[path] in " ".join(shown.split()):
+            if path in evidence and evidence[path].search(" ".join(shown.split())):
                 found.setdefault(path, rank)
     if evidence and set(case["expected_paths"]) != set(evidence):
         raise ValueError("incomplete evidence labels")

@@ -23,6 +23,13 @@ PROBE = "zebraplumindexprobe"
 DEADLINE = 10  # seconds per search
 
 
+def valid_worker(engine, version, runtime):
+    expected = r"node 24\.[0-9]+\.[0-9]+" if engine == "qmd" else r"python 3\.12\.[0-9]+"
+    return (isinstance(version, str) and re.fullmatch(r"[0-9][A-Za-z0-9.+_-]{0,63}", version) is not None
+            and version == PEERS.get(engine, version)
+            and isinstance(runtime, str) and re.fullmatch(expected, runtime) is not None)
+
+
 class AdapterError(Exception):
     """Only public error categories cross the benchmark boundary."""
 
@@ -148,8 +155,7 @@ class Client:
         ready = read_message(self.process, 90)
         self.version = ready.get("version")
         self.runtime = ready.get("runtime")
-        if (not self.version or self.version != PEERS.get(self.engine, self.version)
-                or not re.fullmatch(r"(python|node) [0-9.]+", self.runtime or "")):
+        if not valid_worker(self.engine, self.version, self.runtime):
             raise AdapterError("invalid")
         return elapsed(started)
 

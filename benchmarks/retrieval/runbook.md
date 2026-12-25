@@ -44,6 +44,15 @@ checkout and the installation before and after measurement. Reinstall in
 a fresh directory when a lock changes. This check detects drift in package
 versions. It does not authenticate every installed executable.
 
+The Python installation reads `tools/requirements.txt` directly. To
+maintain the locks, keep the peer versions in `client.PEERS` in sync
+with that file and both npm manifests. The setup test checks all three
+files. For a new peer comparison, regenerate the Python lock with
+`uv pip compile` on Linux for Python 3.12 using the exact Basic Memory
+version and `--generate-hashes`. Record a new protocol version when
+changing the required peers. The original revision remains available
+to verify and reproduce earlier runs.
+
 ## Full comparison
 
 With the prerequisites installed, run this from a clean revision. The last
@@ -54,9 +63,16 @@ argument for the shared Markdown runs alone.
 bash benchmarks/retrieval/reproduce.sh "$work/tools" "$work/full" "$work/longmemeval_s_cleaned.json"
 ```
 
-The script checks the application environment against `uv.lock` offline.
-It requires an offline container or the ability to create a network
-namespace. It starts each run in a clean environment and verifies the
+The script checks Node 24 and verifies the application environment
+against `uv.lock` offline. If any non-loopback interface is visible it
+requires a new network namespace. A container with only loopback needs
+no extra options. If the host already blocks **all network access** to
+a container but exposes an interface and forbids new namespaces, pass
+`--offline-container` before the tools directory. This is an assertion
+by the operator. The flag skips namespace creation and cannot enforce
+isolation on its own. Leave it off on an ordinary host.
+
+The script starts each run in a clean environment and verifies the
 results. The engines run in new worker processes on this machine. Avoid
 other intensive jobs. The output directory must be new. A second smoke run
 must reproduce all non-timing observations before the script proceeds to
@@ -140,7 +156,9 @@ manifest. Query latency starts after this step for every engine.
   `positive_requests` includes repetitions. `positives` counts distinct
   answerable questions. Quote coverage requires the literal evidence from
   **every** required page, after collapsing whitespace within each returned
-  passage. The external data provides session judgments only.
+  passage. Matches preserve case and require word boundaries at the
+  word-character ends of the quote. The external data provides session
+  judgments only.
   On LongMemEval-S, compare the temporal-reasoning category with
   `other_positives`, the 343 answerable cases in the other categories.
   The flat retriever receives the question text alone. An agent would
@@ -216,11 +234,25 @@ lists improvements. When the source has passage labels, the report also
 lists lost and recovered quote coverage. On absent facts it tracks changes
 in clean abstentions, so a failed query cannot count as a new success.
 On LongMemEval-S, `by_support` gives the sensitivity check for the same
-revision comparison. Follow each Markdown ID into the generated query
-and judgment files to inspect the evidence. A timing difference appears only for
+revision comparison. A timing difference appears only for
 matching, known machine characteristics, the same engine lineup and
 complete timing samples. A missing CPU model or memory count disables
 the timing comparison. It remains sensitive to system load.
-Review the actual misses and uncertainty before
-drawing conclusions. Once a held-out example guides a ranking fix, track
+
+### Inspect a miss
+
+The runner keeps question text and evidence out of the results. Rebuild
+the frozen fixture separately to look up a Markdown ID. For example,
+use this v2 development ID or substitute one listed by the comparison.
+
+```sh
+python3 scripts/build_retrieval_corpus.py --version 2 "$work/inspect"
+case_id=q-0238867d1e7ca8cd
+grep -F "$case_id" "$work/inspect/development.jsonl" "$work/inspect/held_out.jsonl" "$work/inspect/judgments.jsonl"
+```
+
+For smoke results use `--size 100` in place of `--version 2` and a fresh
+directory. Match the expected paths under `snapshot/` to the ranks in
+the rows. Review the actual misses and uncertainty before drawing
+conclusions. Once a held-out example guides a ranking fix, track
 it as a regression and use a fresh version for an independent comparison.

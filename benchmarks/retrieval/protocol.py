@@ -7,7 +7,7 @@ import re
 from scripts.build_retrieval_corpus import CATEGORIES, DOMAINS, LANGUAGES
 from scripts.longmemeval_corpus import SHA256
 
-from .client import DEADLINE, ENGINES
+from .client import DEADLINE, ENGINES, valid_worker
 from .metrics import CHARACTERS, K, SEED
 from .tools.provenance import LOCKS
 
@@ -84,8 +84,8 @@ def _costs(engine, costs, external):
     if type(costs["documents"]) is not int or costs["documents"] < 1:
         raise ValueError("invalid document count")
     _match(costs["index_sha256"])
-    _match(costs["version"], r"[0-9][A-Za-z0-9.+_-]{0,63}")
-    _match(costs["runtime"], ("node" if engine == "qmd" else "python") + r" [0-9]+(\.[0-9]+){2}")
+    if not valid_worker(engine, costs["version"], costs["runtime"]):
+        raise ValueError("unexpected engine version or worker runtime")
 
 
 def validate_manifest(meta):

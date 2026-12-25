@@ -23,7 +23,8 @@ class RecordsTests(unittest.TestCase):
         cls.out = Path(cls.temp.name) / "smoke"
         info = dict(run.local_info(), dirty=False, revision="f"*40, cpu="Test CPU", cores=2, ram_mib=1024)
         with patch.object(run, "local_info", return_value=info):
-            run.run("smoke", ["second"], cls.out, repeats=1)
+            if not run.run("smoke", ["second"], cls.out, repeats=1):
+                raise AssertionError("smoke fixture contains failed or degraded searches")
         cls.meta, cls.rows = report.load_run(cls.out)
 
     def test_provenance_records_distinguish_input_and_judgments(self):
@@ -80,6 +81,24 @@ class RecordsTests(unittest.TestCase):
             with self.subTest(field=field), patch.object(report, "load_run",
                     side_effect=[(self.meta, self.rows), (other, self.rows)]), self.assertRaises(ValueError):
                 report.repeat_count("old", "new")
+
+    def test_manifests_bind_peer_versions_and_worker_runtimes(self):
+        from benchmarks.retrieval import client, protocol
+        from benchmarks.retrieval.tools.provenance import lock_hashes
+
+        for name, runtime in (("basic", "python 3.12.3"), ("qmd", "node 24.24.0")):
+            meta = deepcopy(self.meta)
+            meta["engines"] = [name]
+            meta["environment"]["peer_install"] = {
+                "locks": lock_hashes(), "node_metadata_sha256": "0"*64, "python_metadata_sha256": "1"*64}
+            costs = meta["costs"][name] = meta["costs"].pop("second")
+            costs.update(version=client.PEERS[name], runtime=runtime)
+            protocol.validate_manifest(meta)
+            for change in ({"version": "0.0.1"}, {"runtime": "node 22.15.0" if name == "qmd" else "python 3.8.2"}):
+                other = deepcopy(meta)
+                other["costs"][name].update(change)
+                with self.subTest(engine=name, change=change), self.assertRaises(ValueError):
+                    protocol.validate_manifest(other)
 
     def test_publication_checks_nested_metadata_and_protocol_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
