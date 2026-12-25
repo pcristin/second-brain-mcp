@@ -159,7 +159,7 @@ def _catalog_definitions(write_enabled: bool = False, openai_enabled: bool = Fal
         {
             "name": "recall_context",
             "title": "Recall Context",
-            "description": "Rank prior memories for a task. Use compact=true for a first look, optionally limit=3 on repeated simple lookups. Fast mode stays local and may use multilingual matching on cache misses. Check the original for factual support, especially on weak_match. Balanced mode can call providers for embeddings and reranking. Preserve any explicit filters. Check personal_context for current facts and topic reminders. Show relevant cues before acknowledging.",
+            "description": "Rank prior memories for a task. Use compact=true for a first look, optionally limit=3 on repeated simple lookups. Fast mode stays local and may use multilingual matching on cache misses. Snippets may start mid-note. Check the original with read_page for factual support, especially on weak_match. Balanced mode can call providers for embeddings and reranking. Preserve any explicit filters. Check personal_context for current facts and topic reminders. Show relevant cues before acknowledging.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
