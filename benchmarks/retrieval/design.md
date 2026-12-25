@@ -10,8 +10,8 @@ separate from grading an answer produced by a language model.
 | Precedent | Decision for this project |
 | --- | --- |
 | [Basic Memory](https://github.com/basicmachines-co/basic-memory/blob/main/benchmarks/README.md#longmemeval-s) offers a 25-question development slice and a full 500-history run. It checks ingestion, isolates histories and grades answers separately. | Keep development runs cheap. Verify each index and give every history its own home. Score source retrieval without a model judge. |
-| [QMD's example](https://github.com/tobi/qmd/blob/v2.9.0/src/bench/fixtures/example.json) has ten queries across six files. Its [benchmark command](https://github.com/tobi/qmd#benchmarking) separates four search modes. [The lexical parser](https://github.com/tobi/qmd/blob/v2.9.0/src/store.ts#L4881-L4882) joins positive terms with AND. | Keep a small installation check. Name the actual mode and input style. Give every engine the same full question and report the shared keyword diagnostic separately. |
-| [LongMemEval](https://arxiv.org/abs/2410.10813) evaluates 500 questions covering facts, reasoning across sessions, time, changes and abstention. Its [session labels](https://github.com/xiaowu0162/LongMemEval#dataset) support direct retrieval evaluation. | Keep dates, competing revisions, two-source questions and unknowns in our workload. Add a pinned external check against all 500 histories. |
+| [QMD's example](https://github.com/tobi/qmd/blob/v2.9.0/src/bench/fixtures/example.json) has ten queries across six files. Its [benchmark command](https://github.com/tobi/qmd/tree/v2.9.0#benchmarking) separates four search modes. [The lexical parser](https://github.com/tobi/qmd/blob/v2.9.0/src/store.ts#L5260-L5261) joins positive terms with AND. | Keep a small installation check. Name the actual mode and input style. Give every engine the same full question and report the shared keyword diagnostic separately. |
+| [LongMemEval](https://arxiv.org/abs/2410.10813) evaluates 500 questions covering facts, reasoning across sessions, time, changes and abstention. Its [session labels](https://github.com/xiaowu0162/LongMemEval/blob/main/README.md?plain=1#L88) support direct retrieval evaluation. | Keep dates, competing revisions, two-source questions and unknowns in our workload. Add a pinned external check against all 500 histories. |
 | [LoCoMo](https://github.com/snap-research/locomo) groups many questions into ten conversations. [BEIR](https://arxiv.org/abs/2104.08663) evaluates across heterogeneous retrieval datasets with lexical baselines. | Count independent topics as well as questions. Show per-workload, category and domain results. Keep a simple lexical reference available. |
 | An [independent LoCoMo audit](https://github.com/dial481/locomo-audit) reports 99 errors affecting answers and 57 affecting citations alone among 1,540 questions. | Check the source passages as well as the answers. A correct answer with a wrong citation can give a good retriever a failing score. |
 | [Sakai on topic set size](https://link.springer.com/article/10.1007/s10791-015-9273-z) relates evaluation precision to the topic count and the variance of the actual measure. | Show paired uncertainty and sample sizes. Repeated timings cannot increase the number of independent questions. |
@@ -109,10 +109,12 @@ The held-out set therefore has 100 answerable questions on long pages
 and 400 on short pages. On long pages, 60 of the 120 required passages
 start after character 400. This affects 55 questions. The remaining 45
 have all their evidence near the start. Interpret these slices as
-diagnostics. Topics and wording differ across groups, so a gap cannot
-be attributed solely to note length. The position label describes the
-original Markdown. The excerpt score checks only the text actually
-returned to the client.
+diagnostics. The short and long groups use different projects. Within
+the same 20 long projects, the early and late groups use different
+questions and supporting passages. Neither comparison isolates the
+effect of length or position. The position label describes the original
+Markdown. The excerpt score checks only the text actually returned to
+the client.
 
 ## Freeze the experiment before running the holdout
 

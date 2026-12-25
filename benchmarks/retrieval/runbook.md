@@ -195,6 +195,12 @@ python3 -m benchmarks.retrieval.report "$work/full/held-out"
 python3 -m benchmarks.retrieval.report "$work/full/held-out" --verify
 ```
 
+The first v1 runner at `383c555` used different wording for single-pass
+searches and resource costs. On that runner's measurements, `--verify`
+also accepts the exact original report. Rendering or archiving the
+measurements with the current code uses the clarified wording. The
+measurements and scoring rules are identical.
+
 Before publishing, inspect the raw rows and metadata for private content
 and check the revision, clean tree and tool versions. The archive command
 writes a verified copy with gzip-compressed JSON Lines. It checks

@@ -6,6 +6,8 @@ are fictional. The [benchmark design](design.md) explains the sample
 sizes, paired comparisons and independent LongMemEval-S check.
 The [runbook](runbook.md) shows how to run a smoke test, compare
 three local engines or check a new revision against saved measurements.
+Read the [first comparison and inspected misses](results/baseline-1/README.md)
+for the results and their limitations.
 
 | Workload | Pages | Development | Held out | Topics |
 | --- | ---: | ---: | ---: | ---: |
