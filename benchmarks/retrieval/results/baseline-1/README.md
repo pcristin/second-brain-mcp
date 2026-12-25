@@ -39,8 +39,10 @@ Second Brain found a relevant page in 425 cases. It found all the pages in
 source and quote coverage came from a group of 55 questions with at least
 one supporting passage after character 400. Basic Memory found every page
 for 33 of these questions. Neither engine returned every quote for any of
-the 55. The early and late groups cover different topics and wording,
-so the gap alone cannot measure the effect of moving a passage.
+the 55. Both the early and late groups cover the same 20 projects.
+The questions and passages differ, including five two-page questions
+in the early group and 15 in the late one. This comparison cannot
+isolate the effect of moving a passage.
 
 ### Why the overall gap depends on the questions
 
@@ -301,3 +303,8 @@ Look at which questions changed and how much uncertainty remains. Compare
 latency only under matching conditions. Keep a miss used to guide a fix
 as a regression case. Reserve fresh topics for the next independent
 evaluation.
+
+Keep this baseline unchanged. If peer pins, scoring or inputs change,
+retain a verifier that understands the `retrieval-comparison-v1` records
+and publish a separate baseline for the new protocol. The offline tests
+check that the original reports still rebuild.

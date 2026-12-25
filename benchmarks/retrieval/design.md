@@ -109,10 +109,12 @@ The held-out set therefore has 100 answerable questions on long pages
 and 400 on short pages. On long pages, 60 of the 120 required passages
 start after character 400. This affects 55 questions. The remaining 45
 have all their evidence near the start. Interpret these slices as
-diagnostics. Topics and wording differ across groups, so a gap cannot
-be attributed solely to note length. The position label describes the
-original Markdown. The excerpt score checks only the text actually
-returned to the client.
+diagnostics. The short and long groups use different projects. Within
+the same 20 long projects, the early and late groups use different
+questions and supporting passages. Neither comparison isolates the
+effect of length or position. The position label describes the original
+Markdown. The excerpt score checks only the text actually returned to
+the client.
 
 ## Freeze the experiment before running the holdout
 
