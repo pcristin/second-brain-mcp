@@ -121,11 +121,11 @@ class RecallExcerptTests(unittest.TestCase):
     def test_preserve_an_existing_offset_while_focusing_the_rest(self):
         rule = "Close the vent when rain starts."
         text = "Inspect the room. " * 45 + rule
-        previous = {"snippet": text, "snippet_start": 25, "snippet_truncated": True}
-        result = {"query": "close vent", "recommended_context": [previous, {"snippet": text}]}
+        expected = {"snippet": text, "snippet_start": 25, "snippet_truncated": True}
+        result = {"query": "close vent", "recommended_context": [expected.copy(), {"snippet": text}]}
         focus_recommendations(result)
         kept, shifted = result["recommended_context"]
-        self.assertEqual(kept, previous)
+        self.assertEqual(kept, expected)
         self.assertIn(rule, shifted["snippet"][:400])
 
     def test_close_clues_beat_subject_words_in_separate_sentences(self):
