@@ -112,9 +112,10 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
                 raise ValueError("evidence outside question topic")
             doc_id, raw = documents[key]
             needle = quote.encode("utf-8")
-            if not quote.strip() or raw.count(needle) != 1:
+            # Comparing first and last offsets catches overlapping matches too.
+            start = raw.find(needle)
+            if not quote.strip() or start < 0 or start != raw.rfind(needle):
                 raise ValueError("missing or ambiguous evidence")
-            start = raw.index(needle)
             spans.append({"document_id": doc_id, "start_byte": start,
                           "end_byte": start + len(needle), "quote": quote})
         judgments.append({

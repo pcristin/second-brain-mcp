@@ -115,7 +115,9 @@ class RetrievalCorpusTests(unittest.TestCase):
                 data = (bundle / "snapshot" / path).read_bytes()
                 self.assertGreater(span["end_byte"], span["start_byte"])
                 self.assertEqual(data[span["start_byte"]:span["end_byte"]].decode(), span["quote"])
-                self.assertEqual(data.count(span["quote"].encode()), 1)
+                needle = span["quote"].encode()
+                offsets = [i for i in range(len(data)) if data.startswith(needle, i)]
+                self.assertEqual(offsets, [span["start_byte"]])
             self.assertCountEqual(paths, row["expected_paths"])
         self.assertTrue(topics["development"].isdisjoint(topics["held_out"]))
         self.assertEqual(categories, Counter({
@@ -185,6 +187,21 @@ class RetrievalCorpusTests(unittest.TestCase):
             questions[0].update(change)
             (data / "questions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in questions))
             with self.subTest(change=change), self.assertRaises(ValueError):
+                build_files(100, data)
+
+    def test_overlapping_occurrences_make_a_quote_ambiguous(self):
+        from scripts.build_retrieval_corpus import build_files
+
+        data = self.root / "v1"
+        shutil.copytree(DATA, data)
+        notes = read_rows(data / "notes.jsonl")
+        questions = read_rows(data / "questions.jsonl")
+        for body, quote in (("banana", "ana"), ("ёжёжёж", "ёжёж")):
+            notes[0]["body"] = body
+            questions[0]["evidence"] = {notes[0]["key"]: quote}
+            for filename, rows in (("notes.jsonl", notes), ("questions.jsonl", questions)):
+                (data / filename).write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with self.subTest(quote=quote), self.assertRaisesRegex(ValueError, "ambiguous evidence"):
                 build_files(100, data)
 
     def test_verification_fails_for_edits_extras_and_symlinks_without_disclosing_content(self):
