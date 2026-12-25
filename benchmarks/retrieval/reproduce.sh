@@ -23,8 +23,10 @@ if [[ "$out" == "$root"/* || "$out" == "$root" ]]; then
 fi
 cd "$root"
 python="$root/.venv/bin/python"
+# Check the runtime without loading host preloads through NODE_OPTIONS.
 if ! node_bin=$(command -v node) || [[ ! -x "$node_bin" ]] ||
-        [[ $("$node_bin" -p "process.versions.node.split('.')[0]") != 24 ]]; then
+        ! node_major=$(env -i "$node_bin" -p "process.versions.node.split('.')[0]") ||
+        [[ $node_major != 24 ]]; then
     echo 'Install Node 24 on PATH before comparing engines.' >&2
     exit 2
 fi

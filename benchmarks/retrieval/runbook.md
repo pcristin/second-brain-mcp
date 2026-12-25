@@ -239,7 +239,7 @@ matching, known machine characteristics, the same engine lineup and
 complete timing samples. A missing CPU model or memory count disables
 the timing comparison. It remains sensitive to system load.
 
-### Inspect a miss
+### Inspect a Markdown miss
 
 The runner keeps question text and evidence out of the results. Rebuild
 the frozen fixture separately to look up a Markdown ID. For example,
@@ -247,12 +247,42 @@ use this v2 development ID or substitute one listed by the comparison.
 
 ```sh
 python3 scripts/build_retrieval_corpus.py --version 2 "$work/inspect"
-case_id=q-0238867d1e7ca8cd
+case_id=q-021e90bdd6300e7f
 grep -F "$case_id" "$work/inspect/development.jsonl" "$work/inspect/held_out.jsonl" "$work/inspect/judgments.jsonl"
 ```
 
 For smoke results use `--size 100` in place of `--version 2` and a fresh
-directory. Match the expected paths under `snapshot/` to the ranks in
-the rows. Review the actual misses and uncertainty before drawing
-conclusions. Once a held-out example guides a ranking fix, track
+directory and a smoke question ID. Match the expected paths under
+`snapshot/` to the ranks in the rows. The development example above
+requires one source and includes its exact supporting passage.
+
+### Inspect a LongMemEval-S miss
+
+External question IDs come from the [pinned download](design.md#external-memory-check).
+Use the same file that produced the measurements. Replace this example
+with an opaque ID from the LongMemEval-S report rows or comparison.
+
+```sh
+case_id=q-00c1b113598390ba
+python3 - "$work/longmemeval_s_cleaned.json" "$case_id" <<'PY'
+from pathlib import Path
+import sys
+from scripts.longmemeval_corpus import histories
+
+for pages, case in histories(Path(sys.argv[1])):
+    if case["id"] == sys.argv[2]:
+        print(case["id"], case["category"], sorted(case["expected_paths"]))
+        break
+else:
+    raise SystemExit("Unknown external question ID")
+PY
+```
+
+Compare the printed paths with the ranks for that ID alone. The example
+needs two sessions. To inspect the content locally, examine
+`case["query"]`, `case["reference_date"]` and `pages[path].decode()`
+inside the matching branch. Keep the dialogue and question text private.
+
+Review misses and uncertainty before drawing conclusions. Once a
+held-out example guides a ranking fix, track
 it as a regression and use a fresh version for an independent comparison.
