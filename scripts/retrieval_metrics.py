@@ -13,21 +13,30 @@ def cutoffs(limit: int) -> list[int]:
     return sorted(k for k in {1, 3, 5, limit} if k <= limit)
 
 
+def _normalized(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def _phrase(term: str) -> re.Pattern[str]:
+    # "valid embeddings" must not match "invalid embeddings". Only require
+    # boundaries at word characters so punctuation in literals still works.
+    term = _normalized(term)
+    left = r"\b" if re.match(r"\w", term[0]) else ""
+    right = r"\b" if re.match(r"\w", term[-1]) else ""
+    return re.compile(left + re.escape(term) + right)
+
+
 def _page_matches(path: Path, terms: list[str]) -> bool:
     # Preserve the release gate's phrase-or-all-tokens check on the first page.
-    text = path.read_text(encoding="utf-8", errors="replace").lower()
+    text = _normalized(path.read_text(encoding="utf-8", errors="replace"))
     words = set(re.findall(r"\w+", text))
     for term in terms:
-        if term.lower() in text:
+        if _phrase(term).search(text):
             continue
-        tokens = re.findall(r"\w+", term.lower())
+        tokens = re.findall(r"\w+", term.casefold())
         if not tokens or not words.issuperset(tokens):
             return False
     return True
-
-
-def _normalized(text: str) -> str:
-    return " ".join(text.casefold().split())
 
 
 def score_case(root: Path, case: dict, results: list[dict], limit: int, *, degraded=False) -> dict[str, Any]:
@@ -54,6 +63,7 @@ def score_case(root: Path, case: dict, results: list[dict], limit: int, *, degra
         return row
 
     first = next((rank for rank, path in enumerate(paths, 1) if path in expected), None)
+    phrases = [_phrase(term) for term in terms]
     for k in ks:
         found = expected.intersection(paths[:k])
         row[f"hit_at_{k}"] = bool(found)
@@ -66,7 +76,7 @@ def score_case(root: Path, case: dict, results: list[dict], limit: int, *, degra
             passages = [_normalized(item[field]) for item in results[:k] if item["path"] in expected
                         for field in ("snippet", "additional_excerpt") if item.get(field)]
             row[f"excerpt_terms_at_{k}"] = all(
-                any(_normalized(term) in passage for passage in passages) for term in terms
+                any(phrase.search(passage) for passage in passages) for phrase in phrases
             )
     row["reciprocal_rank"] = row[f"reciprocal_rank_at_{limit}"]
     if terms:

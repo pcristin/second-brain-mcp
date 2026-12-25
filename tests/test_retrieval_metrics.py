@@ -93,7 +93,7 @@ class RetrievalMetricsTests(unittest.TestCase):
         report = self.score([question("hit", ["wiki/a.md"]), question("unknown", [])],
                             {"hit": [{"path": "wiki/a.md"}], "unknown": [{"path": "wiki/b.md"}]})
         self.assertTrue(report["hit_at_1"])
-        self.assertFalse(report.get("passed", True))
+        self.assertFalse(report["passed"])
 
     def test_invalid_labels_do_not_convert_to_negative_controls(self):
         for bad in (question("bad", [], ["orphan"]), question("bad", ""), question("bad", [""])):
@@ -104,6 +104,24 @@ class RetrievalMetricsTests(unittest.TestCase):
         case = question("clock", ["wiki/a.md"], ["запас Friday"])
         report = self.score([case], {"clock": [{"path": "wiki/a.md"}]})
         self.assertFalse(report["expected_terms_at_1"])
+
+    def test_support_does_not_match_inside_another_word_or_version(self):
+        for phrase, wrong in (("valid embeddings", "invalid embeddings"), ("v1", "v10"),
+                              ("лён", "клён"), ("clock", "clockwork")):
+            with self.subTest(phrase=phrase):
+                case = question("term", ["wiki/a.md"], [phrase])
+                (self.root / "wiki/a.md").write_text(wrong)
+                report = self.score([case], {"term": [{"path": "wiki/a.md", "snippet": wrong}]})
+                self.assertEqual(report["excerpt_terms_at_1"], 0)
+                self.assertEqual(report["expected_terms_at_1"], 0)
+
+    def test_excerpt_phrase_cannot_span_passages_but_accepts_case_and_whitespace(self):
+        case = question("clock", ["wiki/a.md"], ["amber clock"])
+        rows = [{"path": "wiki/a.md", "snippet": "amber", "additional_excerpt": "clock"},
+                {"path": "wiki/a.md", "snippet": "(Amber\nCLOCK)."}]
+        report = self.score([case], {"clock": rows})
+        self.assertEqual(report["excerpt_terms_at_1"], 0)
+        self.assertEqual(report["excerpt_terms_at_3"], 1)
 
     def test_later_dataset_failure_still_blocks_release(self):
         cases = self.root / "cases.jsonl"

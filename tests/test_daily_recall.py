@@ -2,13 +2,40 @@
 import unittest
 import contextlib
 import io
+import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
-from scripts.eval_daily_recall import evaluate
+from scripts.eval_daily_recall import FIXTURE, evaluate
 from second_brain_mcp.recall_fusion import fuse_recall_evidence
 
 
 class DailyRecallTests(unittest.TestCase):
+    def with_cases(self, cases):
+        fixture = json.loads(FIXTURE.read_text())
+        fixture["cases"] = cases
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "daily.json"
+            path.write_text(json.dumps(fixture))
+            with patch("scripts.eval_daily_recall.FIXTURE", path):
+                return evaluate()
+
+    def test_daily_empty_suite_cannot_pass(self):
+        self.assertFalse(self.with_cases([])["passed"])
+
+    def test_daily_respects_case_cutoff_beyond_report_columns(self):
+        case = {"id": "pair", "expected": ["shelf", "kiln"], "k": 2,
+                "query": "Kestrel violet glaze shelf labels and kiln booking length"}
+        report = self.with_cases([case, {**case, "k": 1, "id": "short"}])
+        self.assertEqual([row["passed"] for row in report["cases"]], [True, False])
+
+    def test_daily_unanswerable_case_with_results_is_a_false_positive(self):
+        report = self.with_cases([{"id": "negative", "expected": [], "k": 3,
+                                   "query": "Kestrel kiln booking length"}])
+        self.assertEqual(report["no_answer"]["false_positives"], 1)
+        self.assertFalse(report["passed"])
+
     def test_release_recall_gate_fails_when_daily_regressions_fail(self):
         from scripts import eval_recall
         with patch("sys.argv", ["eval_recall.py"]), \

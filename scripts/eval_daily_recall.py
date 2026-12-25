@@ -39,7 +39,7 @@ def populate(root: Path, fixture: dict) -> dict[str, str]:
 
 def evaluate() -> dict:
     fixture = json.loads(FIXTURE.read_text())
-    limit = 5
+    limit = max([5] + [case["k"] for case in fixture["cases"]])
     reports = []
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -53,15 +53,20 @@ def evaluate() -> dict:
             result = vault.recall_context(case["query"], mode="fast", limit=limit,
                 scope=case.get("scope"), as_of=as_of, include_recent=False)
             labelled = {**case, "expected_paths": [paths[key] for key in case["expected"]]}
-            row = score_case(root, labelled, result["recommended_context"], limit)
-            covered = row[f"coverage_at_{case['k']}"]
+            row = score_case(root, labelled, result["recommended_context"], limit,
+                             degraded=result.get("degraded", False))
+            if row["expected_paths"]:
+                covered = set(row["expected_paths"]).issubset(row["top_paths"][:case["k"]])
+            else:
+                covered = row["outcome"] == "abstention"
             isolated = all(not item["path"].startswith("wiki/sources/") for field in
                            ("recommended_context", "recent_context", "related_context") for item in result[field])
             reports.append({**row, "passed": covered and isolated,
                             "elapsed_ms": round((time.monotonic()-started)*1000, 2),
                             "degraded_reasons": result.get("degraded_reasons", [])})
     return {**summarize(reports, limit), "fixture_version": fixture["version"],
-            "passed": all(row["passed"] for row in reports), "passing_cases": sum(row["passed"] for row in reports),
+            "passed": bool(reports) and all(row["passed"] for row in reports),
+            "passing_cases": sum(row["passed"] for row in reports),
             "limitations": "Synthetic fast recall; no provider latency or live SLO claim."}
 
 

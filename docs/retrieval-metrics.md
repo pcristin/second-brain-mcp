@@ -48,9 +48,13 @@ requested limit. `answerable_count` gives the ranking denominator.
 Only questions with terms enter the two term measures (`term_case_count`).
 An empty denominator produces JSON `null`.
 
-`expected_terms_at_1` checks the full first relevant page **at rank one**.
-It accepts each phrase literally or all of its word tokens, including
-non-Latin words. The excerpt measure uses only the returned passages.
+`expected_terms_at_1` checks the full page at rank one if it is relevant.
+It accepts each phrase literally or all of its word tokens. Version 2
+uses Unicode word tokens in place of the ASCII fallback. Both measures
+respect word boundaries, so `invalid embeddings` cannot supply
+`valid embeddings`. Recheck custom fixtures that depended on substring
+matches or dropped non-Latin words. The excerpt measure uses only the
+returned passages.
 A page can pass the release check while the agent still lacks the wording
 it needs. Neither check establishes whether a generated answer is true.
 
