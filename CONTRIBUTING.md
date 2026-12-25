@@ -110,6 +110,15 @@ uv run --locked python scripts/verify_release_candidate.py --revision HEAD
 The production smoke script requires a service you control and can use
 provider-backed retrieval. The local release checks work with synthetic data.
 
+### Read retrieval scores
+
+Run `uv run --locked python scripts/eval_recall.py` or
+`uv run --locked python scripts/eval_semantic.py --mode fixture`.
+Both report version 2 of the [retrieval metrics](docs/retrieval-metrics.md).
+If only one of two required pages appears in five results, Hit@5 is 1,
+Recall@5 is 0.5 and coverage at five is 0. Check `passed` for the release
+decision across all runs.
+
 ### Measure worker CPU and server memory
 
 Use the same machine, locked environment and scripts for both revisions.

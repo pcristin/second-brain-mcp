@@ -14,7 +14,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.eval_recall import expected_terms_match, load_cases, reciprocal_rank
+from scripts.eval_recall import load_cases
+from scripts.retrieval_metrics import release_dataset, release_report, score_case
 from second_brain_mcp.metrics import record_metric
 from scripts.eval_corpus import evaluation_path, evaluation_root
 from second_brain_mcp.server import Vault
@@ -73,52 +74,10 @@ def evaluate_dataset(
     if prepare_index:
         vault.reindex_embeddings()
     reports = []
-    recall_1 = 0
-    recall_k = 0
-    term_1 = 0
-    rr_total = 0.0
     for case in cases:
         results = vault.semantic_search_wiki(case["query"], limit=limit)
-        expected = set(case["expected_paths"])
-        top_paths = [item["path"] for item in results]
-        hit_at_1 = bool(top_paths[:1] and top_paths[0] in expected)
-        hit_at_k = any(path in expected for path in top_paths[:limit])
-        terms_at_1 = bool(
-            hit_at_1
-            and expected_terms_match(root, top_paths[0], list(case.get("expected_terms", [])))
-        )
-        rr = reciprocal_rank(results[:limit], expected)
-        recall_1 += int(hit_at_1)
-        recall_k += int(hit_at_k)
-        term_1 += int(terms_at_1)
-        rr_total += rr
-        reports.append(
-            {
-                "id": case["id"],
-                "category": case.get("category", "uncategorized"),
-                "gate": bool(case.get("gate")),
-                "query": case["query"],
-                "expected_paths": sorted(expected),
-                "expected_terms": list(case.get("expected_terms", [])),
-                "top_paths": top_paths[:limit],
-                "hit_at_1": hit_at_1,
-                "hit_at_k": hit_at_k,
-                "expected_terms_at_1": terms_at_1,
-                "reciprocal_rank": rr,
-            }
-        )
-    denominator = max(1, len(cases))
-    return {
-        "mode": mode,
-        "lineage": vault._embedding_lineage().as_dict(),
-        "case_count": len(cases),
-        "limit": limit,
-        "recall_at_1": recall_1 / denominator,
-        "recall_at_3": recall_k / denominator,
-        "expected_terms_at_1": term_1 / denominator,
-        "mrr": rr_total / denominator,
-        "cases": reports,
-    }
+        reports.append(score_case(root, case, results, limit))
+    return {**release_dataset(reports, limit, mode), "lineage": vault._embedding_lineage().as_dict()}
 
 
 def _fresh_vault(root: Path, *, openai_client: Any | None = None) -> tuple[tempfile.TemporaryDirectory, Vault, Path]:
@@ -178,28 +137,12 @@ def evaluate(root: Path, cases_path: Path, limit: int, *, openai_client: Any | N
         for dataset in datasets
     }
     comparable = len(space_ids) == 1
-    report = {
-        "case_count": len(cases),
-        "limit": limit,
-        "evaluation_mode": evaluation_mode,
-        "comparable": comparable,
-        "lineage": datasets[0]["lineage"],
-        "model": datasets[0]["lineage"]["model"],
-        "recall_at_1": min(dataset["recall_at_1"] for dataset in datasets),
-        "recall_at_3": min(dataset["recall_at_3"] for dataset in datasets),
-        "expected_terms_at_1": min(dataset["expected_terms_at_1"] for dataset in datasets),
-        "mrr": min(dataset["mrr"] for dataset in datasets),
-        "cases": datasets[0]["cases"],
-        "datasets": datasets,
-    }
+    report = release_report(datasets)
+    report.update(evaluation_mode=evaluation_mode, comparable=comparable, model=report["lineage"]["model"])
     report["passed"] = (
-        comparable
-        and all(dataset["lineage"] == datasets[0]["lineage"] for dataset in datasets)
+        report["passed"] and comparable
+        and all(dataset["lineage"] == report["lineage"] for dataset in datasets)
         and all(dataset["case_count"] == len(cases) for dataset in datasets)
-        and report["recall_at_1"] == 1.0
-        and report["recall_at_3"] == 1.0
-        and report["expected_terms_at_1"] == 1.0
-        and report["mrr"] == 1.0
     )
     if evaluation_mode == "real":
         record_metric(
@@ -219,7 +162,7 @@ def main() -> int:
                         help="Explicit vault to evaluate; default uses an isolated synthetic corpus")
     parser.add_argument("--cases", type=Path, default=Path("tests/evals/semantic_cases.jsonl"))
     parser.add_argument("--env-file", type=Path, default=None)
-    parser.add_argument("--limit", type=int, default=3)
+    parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--mode", choices=("fixture", "real"), default=None)
     args = parser.parse_args()
     if args.env_file is not None or args.root is not None:
