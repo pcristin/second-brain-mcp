@@ -1,0 +1,206 @@
+{
+  "case_digest": "b68aaca8418f177a8b70e4bcdd51a6cee389574eb5d9699dc3c00b942b45f5c0",
+  "costs": {
+    "basic": {
+      "auxiliary_bytes": 10743865.0,
+      "documents": 23867,
+      "index_ms": 5469.16195,
+      "index_sha256": "4fec481f16b50b6c305de41b811b222ab3dcff753582726c2c93de925a265736",
+      "peak_kib": 175944,
+      "runtime": "python 3.12.3",
+      "startup_ms": 4864.269,
+      "version": "1.1.0"
+    },
+    "qmd": {
+      "auxiliary_bytes": 2002136.0,
+      "documents": 23867,
+      "index_ms": 105.04405,
+      "index_sha256": "b54082f9558e3b032ad120c249c60b5202caf688427cd57a2c631c7e5c4dc20f",
+      "peak_kib": 82084,
+      "runtime": "node 24.24.0",
+      "startup_ms": 142.7501,
+      "version": "2.9.0"
+    },
+    "second": {
+      "auxiliary_bytes": 3250176.0,
+      "documents": 23867,
+      "index_ms": 712.2931,
+      "index_sha256": "b54082f9558e3b032ad120c249c60b5202caf688427cd57a2c631c7e5c4dc20f",
+      "peak_kib": 54720,
+      "runtime": "python 3.12.3",
+      "startup_ms": 518.9783,
+      "version": "0.9.0"
+    }
+  },
+  "engines": [
+    "second",
+    "basic",
+    "qmd"
+  ],
+  "environment": {
+    "cores": 4,
+    "cpu": "QEMU Virtual CPU version 8.2.0",
+    "dirty": false,
+    "harness_sha256": "fd48eb87dc64e3e8d17206e78f3c6c54d71681cf505758e4266cb198ac873364",
+    "kernel": "6.8.0-155-generic",
+    "os": "Linux",
+    "peer_install": {
+      "locks": {
+        "package-lock.json": "221452f10a1aff197cb9affc9738b3d4f3c3654026faa020956839cfea203ad2",
+        "package.json": "d9fae0fe0eaacb47e2f6b62ba5b95f62f98311d8834af45fe072a91fced3f28a",
+        "requirements.txt": "1d2e7e3da37f2310f7273238170d112961f606dfc4a555d47ba4dee947b06e76"
+      },
+      "node_metadata_sha256": "a67b6def0c66288dc566c505c7e7569f0e9b663ed56c3604cc33e5ab25ba49d2",
+      "python_metadata_sha256": "416ad2ba375b9c8ecf212f6a7cfd5b617bbd4df09f9d8b0e6506520c848f664f"
+    },
+    "platform": "x86_64",
+    "python": "3.12.3",
+    "ram_mib": 7941,
+    "revision": "383c5555ebd5e95f0392ac58c75cba7b62687922",
+    "runtime_sha256": "89448de6b14c197765a5d871ceae14566dc968cd00cb63f58e626089138201e7"
+  },
+  "external_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+  "protocol": "retrieval-comparison-v1",
+  "query_sha256": "43a0aad02e223af6a5ff88ec5b2c5c4ebc66c4dd0565e996e60ccbe37a541f16",
+  "questions": 500,
+  "repetitions": 1,
+  "rows_sha256": "b644bb42e27ba212a759f0d969027397f5600041b1d3b08233f27aecb709b20e",
+  "settings": {
+    "basic_index_concurrency": 1,
+    "characters_per_rank": 400,
+    "deadline_seconds": 10,
+    "k": 5,
+    "model_calls": 0,
+    "query_style": "natural",
+    "seed": 2837,
+    "transport": "local-stdio"
+  },
+  "shared_sessions": [
+    [
+      "q-10b109cb7bcca9c7",
+      "q-9e087b32051180f9"
+    ],
+    [
+      "q-10b109cb7bcca9c7",
+      "q-9e087b32051180f9"
+    ],
+    [
+      "q-10b109cb7bcca9c7",
+      "q-9e087b32051180f9"
+    ],
+    [
+      "q-10b109cb7bcca9c7",
+      "q-9e087b32051180f9"
+    ],
+    [
+      "q-1272ed0bf93b3679",
+      "q-b58f98e385811727"
+    ],
+    [
+      "q-1272ed0bf93b3679",
+      "q-b58f98e385811727"
+    ],
+    [
+      "q-2129e706f5795b50",
+      "q-68b1abb9a917af03"
+    ],
+    [
+      "q-2141ebd8a2f6ded5",
+      "q-8b2cf5bb3e0c1100"
+    ],
+    [
+      "q-2141ebd8a2f6ded5",
+      "q-8b2cf5bb3e0c1100"
+    ],
+    [
+      "q-2141ebd8a2f6ded5",
+      "q-8b2cf5bb3e0c1100"
+    ],
+    [
+      "q-2fa63dbbbebb4c7d",
+      "q-a0e42bc250c6f536"
+    ],
+    [
+      "q-2fa63dbbbebb4c7d",
+      "q-a0e42bc250c6f536"
+    ],
+    [
+      "q-36c1ae7ba076e987",
+      "q-b56260eb9e9588e6"
+    ],
+    [
+      "q-3eaa1323ced7138e",
+      "q-c3c53940a23ee25c"
+    ],
+    [
+      "q-3eaa1323ced7138e",
+      "q-c3c53940a23ee25c"
+    ],
+    [
+      "q-418ca6121ef355e3",
+      "q-b9c7e7326d6267d7"
+    ],
+    [
+      "q-418ca6121ef355e3",
+      "q-b9c7e7326d6267d7"
+    ],
+    [
+      "q-47f0943382129529",
+      "q-a43bdab784a3f711"
+    ],
+    [
+      "q-512ef8b21f701d1c",
+      "q-859066280729521c"
+    ],
+    [
+      "q-512ef8b21f701d1c",
+      "q-859066280729521c"
+    ],
+    [
+      "q-530de8db64c9930b",
+      "q-aff095d71ce985cd"
+    ],
+    [
+      "q-593a373a87b9acfa",
+      "q-c93f9dd9289e822d"
+    ],
+    [
+      "q-593a373a87b9acfa",
+      "q-c93f9dd9289e822d"
+    ],
+    [
+      "q-5ee709fcac43b454",
+      "q-a30887100f58e233"
+    ],
+    [
+      "q-5f678ca8cbf8c01a",
+      "q-c315c39315fe2681"
+    ],
+    [
+      "q-75dcf25850ecf7a3",
+      "q-aa71a6779e7a5c15"
+    ],
+    [
+      "q-75dcf25850ecf7a3",
+      "q-aa71a6779e7a5c15"
+    ],
+    [
+      "q-798ec16896ebc171",
+      "q-df6751ef7e8f19d5"
+    ],
+    [
+      "q-986b78feed5edb18",
+      "q-d2cf5d1eb02d745e"
+    ],
+    [
+      "q-986b78feed5edb18",
+      "q-d2cf5d1eb02d745e"
+    ],
+    [
+      "q-9b4cbc2c8f298f9f",
+      "q-fbd4604e2990c6ca"
+    ]
+  ],
+  "snapshot_sha256": "0b7fa2f6131142aaab07dc5337ff7e65d702b0e8fe011e9b6d93077bc06a83b0",
+  "suite": "longmemeval"
+}

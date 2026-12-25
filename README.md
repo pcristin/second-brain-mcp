@@ -211,6 +211,15 @@ flowchart TD
 | Explore connections between pages | `query_memory_graph` |
 | Check index freshness and pending embeddings | `health_status` |
 
+## How well does search work?
+
+The [retrieval comparison](benchmarks/retrieval/results/baseline-1/README.md)
+measures whether five results contain all the required sources and their
+supporting passages. It compares local search in Second Brain, Basic Memory
+and QMD on shared Markdown, then checks session retrieval on LongMemEval-S.
+The [runbook](benchmarks/retrieval/runbook.md) includes a quick check you
+can run without peer libraries or a live vault.
+
 ## Running your own vault
 
 Keep the application, vault and credentials in separate locations. Read-only
