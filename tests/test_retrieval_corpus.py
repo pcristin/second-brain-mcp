@@ -137,6 +137,28 @@ class RetrievalCorpusTests(unittest.TestCase):
                 self.assertNotIn(row["query"], indexed)
                 self.assertNotIn(row["id"], indexed)
 
+    def test_published_query_ids_and_positions_do_not_encode_the_label_cycle(self):
+        from scripts.build_retrieval_corpus import build_files
+
+        payloads = build_files(100)
+        labels = {r["id"]: r["category"] for r in map(json.loads, payloads["judgments.jsonl"].splitlines())}
+        for split in ("development", "held_out"):
+            order = [row["id"] for row in map(json.loads, payloads[f"{split}.jsonl"].splitlines())]
+            for identifier in order:
+                self.assertRegex(identifier, r"^q-[0-9a-f]{16}$")
+            # The source groups each topic in the same order. Exposing that order
+            # would identify the negative control by position alone.
+            for offset in range(6):
+                self.assertGreater(len({labels[key] for key in order[offset::6]}), 1)
+
+    def test_temporal_evidence_includes_the_effective_year(self):
+        from scripts.build_retrieval_corpus import build_files
+
+        rows = map(json.loads, build_files(100)["judgments.jsonl"].splitlines())
+        for row in rows:
+            if row["category"] == "superseded":
+                self.assertIn("2025", row["evidence"][0]["quote"])
+
     def test_query_canary_changes_only_scoring_inputs_and_breaks_the_freeze(self):
         from scripts.build_retrieval_corpus import build_files, frozen_files
 

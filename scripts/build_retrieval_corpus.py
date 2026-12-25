@@ -86,7 +86,10 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
     seen_texts = set()
     counts = Counter()
     for row in records(data / "questions.jsonl"):
-        question_id, query = row["id"], row["query"]
+        # Source rows group the same six categories by topic. Keep that
+        # ordering out of both the query IDs and the order sent to a runner.
+        question_id = "q-" + digest(f"{VERSION}/{SEED}/{row['id']}".encode())[:16]
+        query = row["query"]
         topic, split, category = row["topic"], row["split"], row["category"]
         normalized = " ".join(query.casefold().split())
         if not normalized or question_id in seen_ids or normalized in seen_texts:
@@ -96,7 +99,7 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
         if split not in SPLITS or topics.setdefault(topic, split) != split:
             raise ValueError("invalid topic split")
         counts[split, category] += 1
-        queries[split].append(encode({"id": question_id, "query": query}))
+        queries[split].append({"id": question_id, "query": query})
 
         required = {"multi_page": 2, "unanswerable": 0}.get(category, 1)
         if len(row["evidence"]) != required:
@@ -114,16 +117,18 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
             start = raw.index(needle)
             spans.append({"document_id": doc_id, "start_byte": start,
                           "end_byte": start + len(needle), "quote": quote})
-        judgments.append(encode({
+        judgments.append({
             "id": question_id, "topic": topic, "split": split, "category": category,
             "language": row["language"], "reference_date": "2025-09-30",
             "expected_paths": [f"wiki/{s['document_id']}.md" for s in spans],
             "evidence": spans, "reason": row.get("reason", ""),
-        }))
+        })
     if counts != Counter({(split, category): 5 for split in SPLITS for category in CATEGORIES}):
         raise ValueError("unbalanced question set")
-    return {"judgments.jsonl": b"".join(judgments),
-            **{f"{split}.jsonl": b"".join(lines) for split, lines in queries.items()}}
+    return {
+        f"{name}.jsonl": b"".join(encode(row) for row in sorted(rows, key=lambda row: row["id"]))
+        for name, rows in {"judgments": judgments, **queries}.items()
+    }
 
 
 def build_files(size: int, data: Path = DATA) -> dict[str, bytes]:
