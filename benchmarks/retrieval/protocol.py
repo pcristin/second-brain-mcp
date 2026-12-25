@@ -18,6 +18,7 @@ SIZES = {"smoke": (30, 100), "development": (120, 1000), "held-out": (600, 1000)
 EXTERNAL_CATEGORIES = ("single-session-user", "single-session-assistant", "single-session-preference",
                        "multi-session", "knowledge-update", "temporal-reasoning", "abstention")
 INDEX_FIELDS = ("version", "runtime", "documents", "index_sha256")
+CPU_MODEL = r"[A-Za-z0-9 ._+(),:@-]{1,200}"
 
 
 def settings_for(style):
@@ -54,7 +55,7 @@ def _environment(env, peers):
         if env[key] is not None and (type(env[key]) is not int or env[key] < 1):
             raise ValueError("invalid host capacity")
     if env["cpu"] is not None:
-        _match(env["cpu"], r"[A-Za-z0-9 ._+(),:@-]{1,200}")
+        _match(env["cpu"], CPU_MODEL)
     for key in ("os", "platform", "kernel", "python"):
         _match(env[key], r"[A-Za-z0-9._+-]{1,128}")
     installed = env["peer_install"]

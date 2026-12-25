@@ -45,6 +45,13 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual(self.meta["costs"]["second"]["index_sha256"], expected)
         self.assertNotEqual(self.meta["snapshot_sha256"], expected)
 
+    def test_cpu_descriptions_are_safe_to_export_or_treated_as_unknown(self):
+        for label, expected in [("Example CPU w/ Graphics", "Example CPU with Graphics"),
+                                ("Example CPU /private", None), ("", None), ("Test Chip @ 2.4 GHz", "Test Chip @ 2.4 GHz")]:
+            with self.subTest(label=label), patch.object(Path, "read_text", return_value="model name: " + label):
+                cpu = run.host_info()["cpu"]
+            self.assertEqual(cpu, expected)
+
     def test_missing_platform_counters_allow_scoring_but_disable_latency_comparison(self):
         with patch.object(Path, "read_text", side_effect=FileNotFoundError), \
                 patch.object(run.os, "sched_getaffinity", create=True, side_effect=AttributeError), \

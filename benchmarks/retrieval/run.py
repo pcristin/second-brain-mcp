@@ -21,7 +21,7 @@ from scripts.build_retrieval_corpus import frozen_files
 from scripts.longmemeval_corpus import SHA256, add_history, histories
 from .client import Client, ENGINES, AdapterError
 from .metrics import SEED, score
-from .protocol import PROTOCOL, settings_for
+from .protocol import CPU_MODEL, PROTOCOL, settings_for
 from .report import case_digest, render, summary
 from .tools import provenance
 
@@ -87,6 +87,11 @@ def host_info():
     try:
         lines = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines()
         cpu = next((line.partition(":")[2].strip() for line in lines if line.startswith("model name")), None)
+        # Some processors report "w/ Graphics". Keep a readable model
+        # and omit unfamiliar strings instead of exporting path-like data.
+        cpu = " ".join((cpu or "").split()).replace(" w/ ", " with ")
+        if not re.fullmatch(CPU_MODEL, cpu):
+            cpu = None
     except OSError:
         cpu = None
     try:
