@@ -15,6 +15,7 @@ into the relevant module.
 | Page metadata and indexing | [schema.md](schema.md) |
 | Wiki search, navigation and citation viewer | [view_wiki.py](scripts/view_wiki.py) |
 | Synthetic evaluation cases | [tests/evals](tests/evals/) |
+| Shared Markdown benchmark and held-out questions | [Retrieval corpus](benchmarks/retrieval/README.md) |
 
 ## Propose a change
 
