@@ -98,7 +98,9 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
         seen_texts.add(normalized)
         if split not in SPLITS or topics.setdefault(topic, split) != split:
             raise ValueError("invalid topic split")
-        counts[split, category] += 1
+        if category == "multilingual" and row.get("language") not in ("de", "es", "fr", "ru"):
+            raise ValueError("unsupported multilingual question language")
+        counts[split, topic, category] += 1
         queries[split].append({"id": question_id, "query": query})
 
         required = {"multi_page": 2, "unanswerable": 0}.get(category, 1)
@@ -124,7 +126,8 @@ def scoring_files(data: Path, documents: dict[str, tuple[str, bytes]]) -> dict[s
             "expected_paths": [f"wiki/{s['document_id']}.md" for s in spans],
             "evidence": spans, "reason": row.get("reason", ""),
         })
-    if counts != Counter({(split, category): 5 for split in SPLITS for category in CATEGORIES}):
+    expected = {(split, topic, category): 1 for topic, split in topics.items() for category in CATEGORIES}
+    if Counter(topics.values()) != {split: 5 for split in SPLITS} or counts != expected:
         raise ValueError("unbalanced question set")
     return {
         f"{name}.jsonl": b"".join(encode(row) for row in sorted(rows, key=lambda row: row["id"]))

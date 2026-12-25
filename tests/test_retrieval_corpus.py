@@ -99,12 +99,12 @@ class RetrievalCorpusTests(unittest.TestCase):
             self.assertEqual(row["split"], splits[row["id"]])
             topics[row["split"]].add(row["topic"])
             category = row["category"]
-            categories[row["split"], category] += 1
+            categories[row["split"], row["topic"], category] += 1
             self.assertEqual(row["reference_date"], "2025-09-30")
             if category in {"superseded", "unanswerable"}:
                 self.assertTrue(row["reason"])
             if category == "multilingual":
-                self.assertNotEqual(row["language"], "en")
+                self.assertIn(row["language"], ("de", "es", "fr", "ru"))
             expected = {"unanswerable": 0, "multi_page": 2}.get(category, 1)
             self.assertEqual(len(set(row["expected_paths"])), expected)
             self.assertEqual(len(row["evidence"]), expected)
@@ -120,8 +120,10 @@ class RetrievalCorpusTests(unittest.TestCase):
                 self.assertEqual(offsets, [span["start_byte"]])
             self.assertCountEqual(paths, row["expected_paths"])
         self.assertTrue(topics["development"].isdisjoint(topics["held_out"]))
+        self.assertEqual(len(topics["development"]), 5)
+        self.assertEqual(len(topics["held_out"]), 5)
         self.assertEqual(categories, Counter({
-            (split, key): 5 for split in topics
+            (split, topic, key): 1 for split, names in topics.items() for topic in names
             for key in ("exact", "paraphrase", "multilingual", "multi_page", "superseded", "unanswerable")
         }))
 
@@ -142,16 +144,24 @@ class RetrievalCorpusTests(unittest.TestCase):
     def test_published_query_ids_and_positions_do_not_encode_the_label_cycle(self):
         from scripts.build_retrieval_corpus import build_files
 
+        source = read_rows(DATA / "questions.jsonl")
         payloads = build_files(100)
         labels = {r["id"]: r["category"] for r in map(json.loads, payloads["judgments.jsonl"].splitlines())}
         for split in ("development", "held_out"):
-            order = [row["id"] for row in map(json.loads, payloads[f"{split}.jsonl"].splitlines())]
-            for identifier in order:
-                self.assertRegex(identifier, r"^q-[0-9a-f]{16}$")
+            rows = list(map(json.loads, payloads[f"{split}.jsonl"].splitlines()))
+            expected = sorted(
+                ("q-" + digest(f"1/2837/{row['id']}".encode())[:16], row["query"])
+                for row in source if row["split"] == split
+            )
+            self.assertEqual([(row["id"], row["query"]) for row in rows], expected)
+            order = [labels[row["id"]] for row in rows]
             # The source groups each topic in the same order. Exposing that order
             # would identify the negative control by position alone.
             for offset in range(6):
-                self.assertGreater(len({labels[key] for key in order[offset::6]}), 1)
+                self.assertGreater(len(set(order[offset::6])), 1)
+            # A block of all five questions in a category also reveals its label.
+            for start in range(len(order) - 4):
+                self.assertGreater(len(set(order[start:start + 5])), 1)
 
     def test_temporal_evidence_includes_the_effective_year(self):
         from scripts.build_retrieval_corpus import build_files
@@ -177,17 +187,48 @@ class RetrievalCorpusTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             frozen_files(100, data)
 
-    def test_bad_evidence_or_topic_overlap_is_rejected_before_freezing(self):
+    def build_with_questions(self, questions):
         from scripts.build_retrieval_corpus import build_files
 
         data = self.root / "v1"
-        shutil.copytree(DATA, data)
+        shutil.copytree(DATA, data, dirs_exist_ok=True)
+        (data / "questions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in questions))
+        return build_files(100, data)
+
+    def test_bad_evidence_or_topic_overlap_is_rejected_before_freezing(self):
         for change in ({"evidence": {"glasswing-press": "absent text"}}, {"split": "held_out"}):
             questions = read_rows(DATA / "questions.jsonl")
             questions[0].update(change)
-            (data / "questions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in questions))
             with self.subTest(change=change), self.assertRaises(ValueError):
-                build_files(100, data)
+                self.build_with_questions(questions)
+
+    def test_balanced_totals_cannot_hide_missing_categories_within_topics(self):
+        questions = read_rows(DATA / "questions.jsonl")
+        first = next(row for row in questions if row["category"] == "exact")
+        second = next(
+            row for row in questions
+            if row["category"] == "paraphrase" and row["split"] == first["split"] and row["topic"] != first["topic"]
+        )
+        first["category"], second["category"] = second["category"], first["category"]
+        with self.assertRaisesRegex(ValueError, "unbalanced question set"):
+            self.build_with_questions(questions)
+
+    def test_each_split_requires_five_complete_topics(self):
+        questions = read_rows(DATA / "questions.jsonl")
+        topic = next(row["topic"] for row in questions if row["split"] == "development")
+        for row in questions:
+            if row["topic"] == topic:
+                row["split"] = "held_out"
+        with self.assertRaisesRegex(ValueError, "unbalanced question set"):
+            self.build_with_questions(questions)
+
+    def test_invalid_multilingual_tags_are_rejected_before_freezing(self):
+        questions = read_rows(DATA / "questions.jsonl")
+        question = next(row for row in questions if row["category"] == "multilingual")
+        for language in ("en", "zz"):
+            question["language"] = language
+            with self.subTest(language=language), self.assertRaisesRegex(ValueError, "language"):
+                self.build_with_questions(questions)
 
     def test_overlapping_occurrences_make_a_quote_ambiguous(self):
         from scripts.build_retrieval_corpus import build_files
