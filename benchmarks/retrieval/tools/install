@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Standalone benchmark dependencies. Keep these out of the MCP environment.
+set -euo pipefail
+umask 077
+if [[ $# != 1 || $(uname -sm) != "Linux x86_64" || $(node -p "process.versions.node.split('.')[0]") != 24 ]]; then
+    echo 'Usage on Linux x86_64 with Node 24, npm and uv: bash benchmarks/retrieval/tools/install NEW_DIRECTORY' >&2
+    exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd -P)
+root=$(cd "$here/../../.." && pwd -P)
+target=$(realpath -m -- "$1")
+if [[ "$target" == "$root"/* || "$target" == "$root" ]]; then
+    echo 'Choose a new directory outside the checkout.' >&2
+    exit 2
+fi
+
+mkdir -- "$target"
+cp "$here"/package{,-lock}.json "$here/requirements.txt" "$target/"
+cd "$target"
+uv venv --python 3.12 .venv
+uv pip sync --python .venv/bin/python --only-binary :all: --require-hashes requirements.txt
+uv pip check --python .venv/bin/python
+npm ci --ignore-scripts --omit=optional --no-audit --no-fund
+node --check "$here/../adapters/qmd.mjs"
+node -p "require('./node_modules/@tobilu/qmd/package.json').version"
+.venv/bin/python -I -c 'from importlib.metadata import version; print(version("basic-memory"))'
+.venv/bin/python -IB "$here/provenance.py" "$target"
