@@ -17,10 +17,12 @@ def _normalized(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def _phrase(term: str) -> re.Pattern[str]:
+def phrase_pattern(term: str, *, case_sensitive: bool = False) -> re.Pattern[str]:
     # "valid embeddings" must not match "invalid embeddings". Only require
     # boundaries at word characters so punctuation in literals still works.
-    term = _normalized(term)
+    term = " ".join(term.split()) if case_sensitive else _normalized(term)
+    if not term:
+        raise ValueError("empty evidence phrase")
     left = r"\b" if re.match(r"\w", term[0]) else ""
     right = r"\b" if re.match(r"\w", term[-1]) else ""
     return re.compile(left + re.escape(term) + right)
@@ -31,7 +33,7 @@ def _page_matches(path: Path, terms: list[str]) -> bool:
     text = _normalized(path.read_text(encoding="utf-8", errors="replace"))
     words = set(re.findall(r"\w+", text))
     for term in terms:
-        if _phrase(term).search(text):
+        if phrase_pattern(term).search(text):
             continue
         tokens = re.findall(r"\w+", term.casefold())
         if not tokens or not words.issuperset(tokens):
@@ -63,7 +65,7 @@ def score_case(root: Path, case: dict, results: list[dict], limit: int, *, degra
         return row
 
     first = next((rank for rank, path in enumerate(paths, 1) if path in expected), None)
-    phrases = [_phrase(term) for term in terms]
+    phrases = [phrase_pattern(term) for term in terms]
     for k in ks:
         found = expected.intersection(paths[:k])
         row[f"hit_at_{k}"] = bool(found)

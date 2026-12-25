@@ -119,6 +119,13 @@ If only one of two required pages appears in five results, Hit@5 is 1,
 Recall@5 is 0.5 and coverage at five is 0. Check `passed` for the release
 decision across all runs.
 
+When changing search or snippets, use the
+[retrieval runbook](benchmarks/retrieval/runbook.md) to check the current
+branch and inspect any lost sources or supporting passages. Use the
+development split while tuning. The optional peer libraries install
+outside the application environment. CI tests the scoring and report
+code without installing them.
+
 ### Measure worker CPU and server memory
 
 Use the same machine, locked environment and scripts for both revisions.
