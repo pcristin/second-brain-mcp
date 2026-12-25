@@ -217,6 +217,9 @@ The [retrieval comparison](benchmarks/retrieval/results/baseline-1/README.md)
 measures whether five results contain all the required sources and their
 supporting passages. It compares local search in Second Brain, Basic Memory
 and QMD on shared Markdown, then checks session retrieval on LongMemEval-S.
+The [excerpt selection rerun](benchmarks/retrieval/results/excerpts-1/README.md)
+shows how a different starting point recovered the missing evidence on
+31 questions and lost it on two, with the same page rankings.
 The [runbook](benchmarks/retrieval/runbook.md) includes a quick check you
 can run without peer libraries or a live vault.
 

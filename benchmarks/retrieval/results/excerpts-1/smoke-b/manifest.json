@@ -1,0 +1,92 @@
+{
+  "case_digest": "9f89b482b1011266b929bfaff71d8d217c54632f3260e901cbb15fc74806bd61",
+  "corpus_manifest_sha256": "2acdf23d0629c54b73501f754275d03e068f1876828d5041453a8560651888cd",
+  "costs": {
+    "basic": {
+      "auxiliary_bytes": 5221921,
+      "cold_ms": 26.8646,
+      "documents": 100,
+      "edit_ms": 254.7525,
+      "index_ms": 8807.4383,
+      "index_sha256": "fa1b573a08c4502d31c38418ebdef2551f90e5adf3b2da322b8a7c9b6ddf8f75",
+      "peak_kib": 147760,
+      "restart_ms": 4150.0872,
+      "runtime": "python 3.12.3",
+      "shared_query_preparation_ms": 0,
+      "startup_ms": 4906.1344,
+      "version": "1.1.0"
+    },
+    "qmd": {
+      "auxiliary_bytes": 733176,
+      "cold_ms": 5.8325,
+      "documents": 100,
+      "edit_ms": 33.1783,
+      "index_ms": 101.4435,
+      "index_sha256": "096f5a3f595b95bd0c131227af9a9e6c0fd0f0002b236bb70e9f39a140ac7706",
+      "peak_kib": 83276,
+      "restart_ms": 143.5937,
+      "runtime": "node 24.24.0",
+      "shared_query_preparation_ms": 0,
+      "startup_ms": 139.3312,
+      "version": "2.9.0"
+    },
+    "second": {
+      "auxiliary_bytes": 540672,
+      "cold_ms": 38.7069,
+      "documents": 100,
+      "edit_ms": 394.4921,
+      "index_ms": 498.4809,
+      "index_sha256": "096f5a3f595b95bd0c131227af9a9e6c0fd0f0002b236bb70e9f39a140ac7706",
+      "peak_kib": 50228,
+      "restart_ms": 528.5788,
+      "runtime": "python 3.12.3",
+      "shared_query_preparation_ms": 0,
+      "startup_ms": 566.124,
+      "version": "0.9.0"
+    }
+  },
+  "engines": [
+    "second",
+    "basic",
+    "qmd"
+  ],
+  "environment": {
+    "cores": 4,
+    "cpu": "QEMU Virtual CPU version 8.2.0",
+    "dirty": false,
+    "harness_sha256": "961d31fd479bb258f1db7bb9dff4725389071b5668195196bd01c54b879a4560",
+    "kernel": "6.8.0-155-generic",
+    "os": "Linux",
+    "peer_install": {
+      "locks": {
+        "package-lock.json": "221452f10a1aff197cb9affc9738b3d4f3c3654026faa020956839cfea203ad2",
+        "package.json": "d9fae0fe0eaacb47e2f6b62ba5b95f62f98311d8834af45fe072a91fced3f28a",
+        "requirements.txt": "1d2e7e3da37f2310f7273238170d112961f606dfc4a555d47ba4dee947b06e76"
+      },
+      "node_metadata_sha256": "a67b6def0c66288dc566c505c7e7569f0e9b663ed56c3604cc33e5ab25ba49d2",
+      "python_metadata_sha256": "416ad2ba375b9c8ecf212f6a7cfd5b617bbd4df09f9d8b0e6506520c848f664f"
+    },
+    "platform": "x86_64",
+    "python": "3.12.3",
+    "ram_mib": 7941,
+    "revision": "0df13ad6bea8a457152229348112fc8df94045ec",
+    "runtime_sha256": "709f1ea11abf0d03b3671ade3c456475de37fbfe4772c3776025e8ac5a9cb976"
+  },
+  "protocol": "retrieval-comparison-v1",
+  "query_sha256": "fc1d1c8a5e54ad23c059a28a13eee9b11058a5b70081971856915e1edc8ba3b6",
+  "questions": 30,
+  "repetitions": 5,
+  "rows_sha256": "afa94756afe771edf441535d1d84ee608f251ebc3dba877db26146732446a554",
+  "settings": {
+    "basic_index_concurrency": 1,
+    "characters_per_rank": 400,
+    "deadline_seconds": 10,
+    "k": 5,
+    "model_calls": 0,
+    "query_style": "natural",
+    "seed": 2837,
+    "transport": "local-stdio"
+  },
+  "snapshot_sha256": "0259c0db5929abf4d8fd75e3faefa380a8262b45d0e267560d09c1a9af0ea22b",
+  "suite": "smoke"
+}
