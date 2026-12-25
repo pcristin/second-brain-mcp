@@ -22,6 +22,11 @@ class DailyRecallTests(unittest.TestCase):
         for case in report["cases"]:
             with self.subTest(case=case["id"]):
                 self.assertTrue(case["passed"], case)
+        pair = next(case for case in report["cases"] if case["id"] == "combined-policy")
+        self.assertEqual(pair.get("recall_at_1"), 0.5)
+        self.assertFalse(pair["coverage_at_1"])
+        self.assertTrue(pair["coverage_at_3"])
+        self.assertEqual(report["coverage_at_5"], 1.0)
 
     def test_independent_entities_count_but_repeated_project_membership_does_not(self):
         # The storage policy matches both the project and embedding-cache

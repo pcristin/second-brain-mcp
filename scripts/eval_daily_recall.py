@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from second_brain_mcp.vault import Vault
+from scripts.retrieval_metrics import score_case, summarize
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests/evals/daily_recall.json"
 
@@ -38,6 +39,7 @@ def populate(root: Path, fixture: dict) -> dict[str, str]:
 
 def evaluate() -> dict:
     fixture = json.loads(FIXTURE.read_text())
+    limit = 5
     reports = []
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -48,18 +50,18 @@ def evaluate() -> dict:
             started = time.monotonic()
             # Explicit as_of requests intentionally exclude historical pages.
             as_of = None if case["id"] == "historical" else fixture["as_of"]
-            result = vault.recall_context(case["query"], mode="fast", limit=3,
+            result = vault.recall_context(case["query"], mode="fast", limit=limit,
                 scope=case.get("scope"), as_of=as_of, include_recent=False)
-            selected = [item["path"] for item in result["recommended_context"]]
-            expected = {paths[key] for key in case["expected"]}
-            hit = expected.issubset(selected[:case["k"]])
+            labelled = {**case, "expected_paths": [paths[key] for key in case["expected"]]}
+            row = score_case(root, labelled, result["recommended_context"], limit)
+            covered = row[f"coverage_at_{case['k']}"]
             isolated = all(not item["path"].startswith("wiki/sources/") for field in
                            ("recommended_context", "recent_context", "related_context") for item in result[field])
-            reports.append({"id": case["id"], "passed": hit and isolated,
-                            "top_paths": selected, "elapsed_ms": round((time.monotonic()-started)*1000, 2),
+            reports.append({**row, "passed": covered and isolated,
+                            "elapsed_ms": round((time.monotonic()-started)*1000, 2),
                             "degraded_reasons": result.get("degraded_reasons", [])})
-    return {"fixture_version": fixture["version"], "passed": all(row["passed"] for row in reports),
-            "cases": reports, "passing_cases": sum(row["passed"] for row in reports),
+    return {**summarize(reports, limit), "fixture_version": fixture["version"],
+            "passed": all(row["passed"] for row in reports), "passing_cases": sum(row["passed"] for row in reports),
             "limitations": "Synthetic fast recall; no provider latency or live SLO claim."}
 
 
