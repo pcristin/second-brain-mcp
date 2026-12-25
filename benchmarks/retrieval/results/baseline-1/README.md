@@ -269,6 +269,11 @@ A separate clean installation reproduced all 18,000 observations from
 the two held-out Markdown runs apart from timing. These repeats are
 excluded from the table.
 
+The published LongMemEval-S report clarifies the single pass and the
+maximum memory reading. Its rows, manifest and numerical summary are
+unchanged. This checkout can verify the measured revision's original
+wording and regenerate the published version from those measurements.
+
 Each folder also contains `summary.json` with unrounded metrics at
 1, 3 and 5 by engine, question type and available slices. The rows carry
 opaque IDs, ranks, matches, timings and status. Recreate the input to

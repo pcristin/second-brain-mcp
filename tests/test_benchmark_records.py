@@ -143,7 +143,10 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual(stats["category"]["temporal-reasoning"]["coverage_at_5"], 0)
         other = stats["other_positives"]
         self.assertEqual((other["questions"], other["negatives"], other["coverage_at_5"]), (1, 0, 1))
-        self.assertIn("Other positives | 1 |", report.render(meta, rows))
+        table = report.render(meta, rows)
+        self.assertIn("Other positives | 1 |", table)
+        self.assertIn("Startup, indexing and auxiliary storage are medians across histories.", table)
+        self.assertIn("Peak memory is the maximum across histories.", table)
         self.assertNotIn("Other positives", report.render(self.meta, self.rows))
 
     def test_baseline_refuses_different_protocol_workload_or_reformulation(self):
@@ -224,6 +227,30 @@ class RecordsTests(unittest.TestCase):
         (public/"rows.jsonl.gz").write_bytes(gzip.compress(b"{}\n"))
         with self.assertRaises(ValueError):
             report.load_run(public)
+
+    def test_single_pass_reports_and_original_v1_wording(self):
+        # The initial v1 renderer always used the plural. An older measurement
+        # should remain verifiable, but a new archive uses current wording.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "run"
+            report.archive(self.out, source)
+            path = source / "report.md"
+            canonical = path.read_bytes()
+            self.assertIn(b"1 measured pass per engine.", canonical)
+            previous = canonical.replace(b"1 measured pass per engine.", b"1 measured passes per engine.")
+            path.write_bytes(previous)
+            with self.assertRaises(ValueError):
+                report.verify(source)
+            metadata = deepcopy(self.meta)
+            metadata["environment"]["harness_sha256"] = "fd48eb87dc64e3e8d17206e78f3c6c54d71681cf505758e4266cb198ac873364"
+            (source / "manifest.json").write_text(json.dumps(metadata), encoding="utf-8")
+            report.verify(source)
+            public = Path(tmp) / "public"
+            report.archive(source, public)
+            self.assertEqual((public / "report.md").read_bytes(), canonical)
+            path.write_bytes(previous + b"changed\n")
+            with self.assertRaises(ValueError):
+                report.verify(source)
 
     def test_publication_requires_an_identifiable_clean_revision(self):
         for dirty, revision in ((True, "0" * 40), (None, None), (False, "missing")):

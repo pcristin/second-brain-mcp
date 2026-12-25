@@ -26,9 +26,12 @@ class PublishedMeasurementsTests(unittest.TestCase):
                 path = RESULTS / name
                 self.assertEqual({p.name for p in path.iterdir()},
                                  {"manifest.json", "summary.json", "rows.jsonl.gz", "report.md"})
-                report.verify(path)
                 metadata, rows = report.load_run(path)
                 report.validate_public(metadata, rows)
+                # The verifier also accepts the original runner's two older
+                # descriptions. Published tables must use the current wording.
+                _, canonical = report.verified_output(path, metadata, rows)
+                self.assertEqual((path / "report.md").read_bytes(), canonical)
                 self.assertEqual(metadata["suite"], suite)
                 self.assertEqual(metadata["settings"]["query_style"], style)
                 self.assertEqual(metadata["settings"]["model_calls"], 0)
@@ -104,8 +107,9 @@ class PublishedMeasurementsTests(unittest.TestCase):
                 self.assertEqual(meta["case_digest"], report.case_digest(labels))
                 self.assertEqual(meta["query_sha256"], queries.hexdigest())
 
-    def test_external_inputs_match_the_pinned_conversion_without_a_download(self):
-        # Recomputed separately from all 500 histories before any retrieval.
+    def test_archived_external_metadata_matches_pinned_digests_and_counts(self):
+        # Offline check of the recorded values only. Recomputing the conversion
+        # requires the separate pinned download described in the study design.
         meta, rows = report.load_run(RESULTS / "longmemeval")
         self.assertEqual(meta["external_sha256"], SHA256)
         for name, cost in meta["costs"].items():

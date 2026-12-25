@@ -1,6 +1,6 @@
 # Retrieval measurements · longmemeval · natural
 
-500 distinct questions, 1 measured passes per engine. Each request permits 5 ranked results and 2,000 characters.
+500 distinct questions, 1 measured pass per engine. Each request permits 5 ranked results and 2,000 characters.
 
 Scores measure retrieved sources. A negative counts any returned result as a false positive. Errors stay in the denominator. An empty response during a failure is inconclusive.
 
@@ -68,7 +68,7 @@ Join families linked by identical supporting dialogue after removing the date he
 
 ## Costs
 
-Each question uses a fresh process, directory and index. Latency measures the first search on that index. Setup values are medians across histories.
+Each question uses a fresh process, directory and index. Latency measures the first search on that index. Startup, indexing and auxiliary storage are medians across histories. Peak memory is the maximum across histories.
 
 | Engine | Start ms | Index ms | Restart ms | Cold probe ms | p50 ms | p95 ms | Edit ms | Peak MiB | Auxiliary MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

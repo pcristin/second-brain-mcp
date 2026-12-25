@@ -20,6 +20,8 @@ WORKLOAD = ("protocol", "suite", "snapshot_sha256", "case_digest", "query_sha256
 LABELS = ("id", "topic", "category", "domain", "language", "period", "expected", "note_length", "evidence_position")
 ROW_FIELDS = set(LABELS) | {"engine", "rep", "ranks", "evidence_ranks", "characters",
                            "latency_ms", "error", "truncated"}
+# The first v1 runner at 383c555 wrote different pass and resource descriptions.
+ORIGINAL_V1_HARNESS = "fd48eb87dc64e3e8d17206e78f3c6c54d71681cf505758e4266cb198ac873364"
 
 
 def case_digest(rows):
@@ -160,7 +162,13 @@ def repeat_count(previous, current):
 def verified_output(root, meta, rows):
     data = summary(meta, rows)
     table = render(meta, rows, data).encode()
-    if table != (root / "report.md").read_bytes() or data != json.loads((root / "summary.json").read_bytes()):
+    stored = (root / "report.md").read_bytes()
+    matches = stored == table
+    if not matches and meta["environment"]["harness_sha256"] == ORIGINAL_V1_HARNESS:
+        # Accept the exact old rendering, never an edited table. Re-export
+        # with today's wording while keeping the measurement metadata intact.
+        matches = stored == render(meta, rows, data, original_wording=True).encode()
+    if not matches or data != json.loads((root / "summary.json").read_bytes()):
         raise ValueError("the report or summary differs from the recorded observations")
     return data, table
 
@@ -250,12 +258,13 @@ def command(meta):
     return line + ' --out "$OUTPUT"'
 
 
-def render(meta, rows, report=None):
+def render(meta, rows, report=None, *, original_wording=False):
     report = summary(meta, rows) if report is None else report
+    passes = "pass" if meta["repetitions"] == 1 and not original_wording else "passes"
     lines = [
         f"# Retrieval measurements · {meta['suite']} · {meta['settings']['query_style']}",
         "",
-        f"{meta['questions']} distinct questions, {meta['repetitions']} measured passes per engine. "
+        f"{meta['questions']} distinct questions, {meta['repetitions']} measured {passes} per engine. "
         f"Each request permits {K} ranked results and {K * CHARACTERS:,} characters.",
         "",
         "Scores measure retrieved sources. A negative counts any returned result as a false positive. "
@@ -314,12 +323,16 @@ def render(meta, rows, report=None):
                 interval = "unavailable" if ci is None else f"[{fmt(ci[0])}, {fmt(ci[1])}]"
                 lines.append(f"- {pair} {fmt(d['delta'])}, interval {interval}, {result['clusters']} groups")
             lines.append("")
-    hot = meta["suite"] != "longmemeval"
-    lines.extend(["## Costs", "",
-                  ("Warm queries follow a process restart, one timed cold probe and a negative control. "
-                   "The OS page cache stays warm. The edit probe includes an explicit rescan."
-                   if hot else "Each question uses a fresh process, directory and index. "
-                   "Latency measures the first search on that index. Setup values are medians across histories."),
+    if meta["suite"] == "longmemeval":
+        costs = ("Each question uses a fresh process, directory and index. "
+                 "Latency measures the first search on that index. ")
+        costs += ("Setup values are medians across histories." if original_wording else
+                  "Startup, indexing and auxiliary storage are medians across histories. "
+                  "Peak memory is the maximum across histories.")
+    else:
+        costs = ("Warm queries follow a process restart, one timed cold probe and a negative control. "
+                 "The OS page cache stays warm. The edit probe includes an explicit rescan.")
+    lines.extend(["## Costs", "", costs,
                   "", "| Engine | Start ms | Index ms | Restart ms | Cold probe ms | p50 ms | p95 ms | "
                   "Edit ms | Peak MiB | Auxiliary MiB |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
