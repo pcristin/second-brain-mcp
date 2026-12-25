@@ -204,9 +204,19 @@ resulting 452 groups. Recurring distractors or common phrasing can still
 correlate results across groups.
 
 This adaptation evaluates session retrieval on a fixed Markdown rendering.
-We preserve the question date with the labels. Retrieval receives the
-original question text alone, including any relative dates. A reader
-resolving those dates would need the date of the question as well.
+Follow the authors' [flat retrieval input](https://github.com/xiaowu0162/LongMemEval/blob/main/src/retrieval/run_retrieval.py#L254-L275).
+Send the original question alone to search and preserve the required
+question date separately for a reader. Adding a timestamp to the text
+would introduce literal search terms, including extra required terms in
+QMD. The paper evaluates [time-aware query expansion](https://arxiv.org/html/2410.10813v1#S5.SS4)
+as a separate intervention.
+
+Relative expressions such as “last month” can be ambiguous without
+the question date. Keep all 500 histories, show the 127 answerable
+temporal-reasoning cases separately and also check results on the other
+343 positives. Those labels describe question types and do not identify
+every relative expression. These scores measure retrieval from the given
+words. They cannot establish whether an engine resolves dates correctly.
 Official answer-accuracy scores include a reader and grading process and
 cannot be compared directly. Never combine these outcomes with the single
 shared-wiki results. Keep the source file, rendered conversations, raw

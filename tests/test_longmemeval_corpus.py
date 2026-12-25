@@ -70,6 +70,20 @@ class LongMemEvalTests(unittest.TestCase):
         self.assertEqual(render_history(row)[0], docs)
         self.assertEqual(render_history(row)[1]["expected_paths"], case["expected_paths"])
 
+    def test_flat_retrieval_keeps_the_as_of_date_for_the_reader(self):
+        row = dict(example(), question="What did I have last month?", question_type="temporal-reasoning")
+        docs, case = render_history(row)
+        self.assertEqual(case["query"], row["question"])
+        self.assertEqual(case["category"], "temporal-reasoning")
+        self.assertEqual(case["reference_date"], row["question_date"])
+        self.assertNotIn(row["question_date"].encode(), b"".join(docs.values()))
+        other_docs, other = render_history(dict(row, question_date="2025/09/29"))
+        self.assertEqual(other_docs, docs)
+        self.assertEqual(other, dict(case, reference_date="2025/09/29"))
+        for date in (None, "", "  "):
+            with self.subTest(date=date), self.assertRaises(ValueError):
+                render_history(dict(row, question_date=date))
+
     def test_abstention_uses_no_positive_and_shares_question_family(self):
         row = example()
         _, original = render_history(row)

@@ -50,6 +50,11 @@ def render_history(row: dict) -> tuple[dict[str, bytes], dict]:
     """Return one wiki and one scoring record. Index only the first value."""
     qid = row["question_id"]
     abstention = qid.endswith("_abs")
+    # Upstream flat retrieval uses only the question. Keep the as-of
+    # date separate so a reader can resolve relative dates afterwards.
+    reference_date = row.get("question_date")
+    if not isinstance(reference_date, str) or not reference_date.strip():
+        raise ValueError("missing question date")
     documents = {}
     paths = defaultdict(list)
     sessions = zip(row["haystack_dates"], row["haystack_session_ids"], row["haystack_sessions"], strict=True)
@@ -78,7 +83,7 @@ def render_history(row: dict) -> tuple[dict[str, bytes], dict]:
     return documents, {
         "id": "q-" + opaque(qid), "topic": opaque(qid.removesuffix("_abs")),
         "category": "abstention" if abstention else row["question_type"],
-        "reference_date": row["question_date"], "query": row["question"],
+        "reference_date": reference_date, "query": row["question"],
         "expected_paths": [paths[sid][0] for sid in gold],
     }
 

@@ -275,7 +275,8 @@ class BenchmarkTests(unittest.TestCase):
             source = rows(path.read_bytes())
             for entry in source:
                 entry["evidence"] = dict(reversed(list(entry["evidence"].items())))
-            path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in reversed(source)))
+            path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in reversed(source)),
+                            encoding="utf-8")
             actual = builder.build_files(1000, data, version=2)
             self.assertEqual([key for key in expected if expected[key] != actual[key]], [])
 
