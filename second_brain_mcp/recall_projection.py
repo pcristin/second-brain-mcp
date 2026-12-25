@@ -34,21 +34,31 @@ _QUESTION_WORDS = frozenset(
     "can could should would will have has had we us our ours you your yours me my mine "
     "he him his she her hers they them their theirs this that these those".split()
 )
-_TOKENS = re.compile(r"\w+|[.!?](?=\s)|[\r\n]")
+_SENTENCE_BREAK = re.compile(r"""[.!?]["'”’»›)\]}]*\s|[\r\n]""")
+_TOKENS = re.compile(r"(\w+)|" + _SENTENCE_BREAK.pattern)
 _WORD_START = re.compile(r"(?<!\S)\S")
-_SENTENCE_BREAK = re.compile(r"[.!?]\s|\n")
 
 
 def _unaccented(word):
     return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
 
 
+def _passage_tokens(text, title):
+    # Expanded chunks can each repeat the page title. Ignore those lines
+    # without renumbering matches or discarding mentions in prose.
+    heading = title.casefold()
+    start = 0
+    for line in text.splitlines(keepends=True):
+        end = start + len(line)
+        if line.strip().casefold() != heading:
+            yield from _TOKENS.finditer(text, start, end)
+        start = end
+
+
 def _matching_span(text, terms, title, shared):
     """Find the first passage with the most distinct clues in one sentence."""
     in_title = set(search_terms(title))
     background = shared | in_title
-    # An expanded index chunk may repeat the title on its own line.
-    body_start = len(title) + 1 if text.startswith(title + "\n") else 0
     # Reserve space on both sides for conditions and values. Match whole
     # words in the original string so Unicode case changes cannot move offsets.
     active = deque()
@@ -62,8 +72,8 @@ def _matching_span(text, terms, title, shared):
         if len(term) > 6 and term.isalpha():
             variants[term[:6]].append(_unaccented(term))
     fallback = None
-    for match in _TOKENS.finditer(text, body_start):
-        if match[0] in ".!?\r\n":
+    for match in _passage_tokens(text, title):
+        if match[1] is None:
             active.clear()
             words.clear()
             continue
@@ -110,25 +120,26 @@ def _preview_start(text, terms, title, shared):
     return boundary.start() if boundary else first
 
 
+def _needs_focus(item):
+    return "snippet_start" not in item and len(item.get("snippet") or "") > _FOCUS
+
+
 def _focused(item, terms, shared):
     """Keep the original suffix so a larger reader can continue past the preview."""
-    text = item.get("snippet")
-    if not text or len(text) <= _FOCUS:
+    if not _needs_focus(item):
         return item
+    text = item["snippet"]
     start = _preview_start(text, terms, item.get("title") or "", shared)
     if not start:
-        return item
+        # Compact output can reuse a selected opening without rescoring it.
+        return dict(item, snippet_start=0)
     return dict(item, snippet=text[start:], snippet_start=start, snippet_truncated=True)
 
 
 def focus_recommendations(result):
     """Only change the presentation of the final recommended hits."""
     hits = result.get("recommended_context")
-    # A compact projection may receive an already focused result. Do not
-    # count words again after an earlier prefix has been omitted.
-    if not hits or any("snippet_start" in item for item in hits):
-        return
-    if not any(len(item.get("snippet") or "") > _FOCUS for item in hits):
+    if not hits or not any(_needs_focus(item) for item in hits):
         return
     terms = set(search_terms(result.get("query", ""))) - _QUESTION_WORDS
     if not terms:

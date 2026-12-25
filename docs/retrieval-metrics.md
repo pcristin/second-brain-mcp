@@ -24,17 +24,20 @@ can help only when another clue matches exactly and there is no exact
 match for a more distinctive term. Ties favor the earliest passage.
 This heuristic can miss a paraphrase or a qualification farther away.
 
-When the start moves, `snippet_start` counts Unicode characters skipped
-in the original retrieved snippet, which may include a heading. It is
-not a file offset. The response sets `snippet_truncated` and preserves
-the rest of that snippet verbatim. Compact mode shows up to 480 characters
-from the same start and may include a separately screened
-`additional_excerpt`. Read the original page with `read_page` to check
-conditions and dates. Use the supplied hash when available.
+For a long snippet that was scored, `snippet_start` counts Unicode
+characters skipped in the original retrieved text, which may include
+a heading. Zero means the opening was kept. Use this offset only within the
+retrieved snippet. When the start moves, the response sets
+`snippet_truncated` and preserves the rest of the snippet verbatim.
+Compact mode shows up to 480 characters from the same start and may
+include a separately screened `additional_excerpt`. Read the original
+page with `read_page` to check conditions and dates. Use the supplied
+hash when available.
 
 The [shared benchmark](../benchmarks/retrieval/runbook.md) measures exact
-supporting quotes within 400 characters per rank. The term checks below
-use the passages returned to the caller without that additional cutoff.
+supporting quotes within 400 characters per rank. The `excerpt_terms_at_k`
+metric below uses the returned passages without that additional cutoff.
+`expected_terms_at_1` checks the full page.
 
 ## Migrate to schema version 2
 

@@ -52,6 +52,28 @@ class RecallExcerptTests(unittest.TestCase):
         self.assertEqual(result["recent_context"][0]["snippet"], text)
         self.assertEqual(text[focused["snippet_start"]:], focused["snippet"])
 
+    def test_repeated_chunk_headings_cannot_hide_the_opening_answer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            page = root / "wiki" / "boat.md"
+            page.parent.mkdir()
+            rule = "It sails at sunrise, except in heavy fog."
+            page.write_text(
+                "# Crescent ferry\n\n" + rule + " A log is kept on the bridge." * 220,
+                encoding="utf-8",
+            )
+            vault = Vault(root, openai_enabled=False)
+            vault.rebuild_retrieval_index()
+            query = "When does the Crescent ferry leave?"
+            original = vault.search_wiki(query)[0]["snippets"][0]["text"]
+            self.assertGreaterEqual(original.splitlines().count("Crescent ferry"), 2)
+            self.assertIn(rule, original[:400])
+            result = vault.recall_context(query, include_recent=False, include_semantic=False)
+            for view in (result, compact_recall(result)):
+                hit = view["recommended_context"][0]
+                self.assertIn(rule, hit["snippet"][:400])
+                self.assertEqual(hit.get("snippet_start", 0), 0)
+
     def test_short_reader_sees_a_rule_at_the_very_end_of_a_single_preview(self):
         rule = "Ключ от склада выдаёт только дежурный."
         text = "🧭 Склад. " + "Будни. " * 57 + rule
@@ -78,18 +100,57 @@ class RecallExcerptTests(unittest.TestCase):
                 text = first + " Paperwork." * 80 + " " + last
                 result = {"query": query, "recommended_context": [{"snippet": text}]}
                 focus_recommendations(result)
-                self.assertEqual(result["recommended_context"], [{"snippet": text}])
+                hit = result["recommended_context"][0]
+                self.assertEqual(hit["snippet"], text)
+                self.assertEqual(hit.get("snippet_start", 0), 0)
+                self.assertNotIn("snippet_truncated", hit)
+
+    def test_selected_opening_records_zero_without_claiming_text_was_omitted(self):
+        text = "Clock repair begins at nine. " + "A side door is open. " * 33
+        result = {"query": "clock repair", "recommended_context": [{"snippet": text}]}
+        focus_recommendations(result)
+        hit = result["recommended_context"][0]
+        self.assertEqual(hit["snippet_start"], 0)
+        self.assertNotIn("snippet_truncated", hit)
+        self.assertEqual(hit["snippet"], text)
+        preview = compact_recall(result)["recommended_context"][0]
+        self.assertEqual(preview["snippet_start"], 0)
+        self.assertTrue(preview["snippet_truncated"])
+        self.assertEqual(preview["snippet"], text[:480])
+
+    def test_preserve_an_existing_offset_while_focusing_the_rest(self):
+        rule = "Close the vent when rain starts."
+        text = "Inspect the room. " * 45 + rule
+        previous = {"snippet": text, "snippet_start": 25, "snippet_truncated": True}
+        result = {"query": "close vent", "recommended_context": [previous, {"snippet": text}]}
+        focus_recommendations(result)
+        kept, shifted = result["recommended_context"]
+        self.assertEqual(kept, previous)
+        self.assertIn(rule, shifted["snippet"][:400])
 
     def test_close_clues_beat_subject_words_in_separate_sentences(self):
         rule = "For help with an access pass, call the lodge."
-        text = (rule + " Ask at reception." * 35
-                + " Our guests usually spend most of the weekend out by the water. "
-                + "The gallery is open every afternoon at Beacon Cove. "
-                + "A path extends past the gardens to the access road.")
-        result = {"query": "Who can help with our access pass at Beacon Cove?",
-                  "recommended_context": [{"title": "Help desk", "snippet": text}]}
-        focus_recommendations(result)
-        self.assertIn(rule, result["recommended_context"][0]["snippet"][:400])
+        distractors = ("The gallery is open every afternoon at Beacon Cove. "
+                       "A path extends past the gardens to the access road.")
+        filler = " Ask at reception. " * 35
+        for first, last in ((distractors, rule), (rule, distractors)):
+            with self.subTest(first=first):
+                text = first + filler + last
+                self.assertNotIn(last, text[:400])
+                result = {"query": "Who can help with our access pass at Beacon Cove?",
+                          "recommended_context": [{"title": "Help desk", "snippet": text}]}
+                focus_recommendations(result)
+                self.assertIn(rule, result["recommended_context"][0]["snippet"][:400])
+
+    def test_closing_punctuation_keeps_sentences_separate(self):
+        rule = "Use the garden entrance by the pond."
+        for ending in ('."', '.”', '?»', "!’", ".)", "?]", '.”)'):
+            with self.subTest(ending=ending):
+                text = (f"Meet us at the entrance{ending} The garden is shut. "
+                        + "Weekday schedule. " * 35 + rule)
+                result = {"query": "garden entrance", "recommended_context": [{"snippet": text}]}
+                focus_recommendations(result)
+                self.assertIn(rule, result["recommended_context"][0]["snippet"][:400])
 
     def test_word_alignment_cannot_move_past_the_match(self):
         text = "Notes " + "x" * 680 + "/ferrule needs oil."
@@ -177,4 +238,6 @@ class RecallExcerptTests(unittest.TestCase):
                 hit = {"title": "Office", "snippet": text}
                 result = {"query": f"Office {query}", "recommended_context": [hit]}
                 focus_recommendations(result)
-                self.assertEqual([hit], result["recommended_context"])
+                focused = result["recommended_context"][0]
+                self.assertEqual(focused["snippet"], text)
+                self.assertEqual(focused.get("snippet_start", 0), 0)
