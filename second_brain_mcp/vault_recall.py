@@ -14,6 +14,7 @@ from .memory_validation import validate_enum
 from .recall_context import RecallContext
 from .recall_service import RecallPorts, recall_context as coordinate_recall_context
 from .recall_request import RecallRequest
+from .recall_projection import focus_recommendations
 from . import recall_enrichment
 from .vault_refresh import RecallRefreshMemo, bind_recall_refresh
 from .recall_generation import RequestRerankMemo, RecallSourceGeneration, finalize_pinned_response, mark_generation_changed, rank_pinned_signals
@@ -203,6 +204,7 @@ class RecallService:
         }
         stages['verification'] = int((time.monotonic() - verify_started) * 1000)
         result = finalize_pinned_response(self.context, source_generation, result)
+        focus_recommendations(result)
         # Original reports never enter ranking, verification, or answer evidence.
         from .attributed_capture_recall import attributed_capture_context
         attribution_started = time.monotonic()

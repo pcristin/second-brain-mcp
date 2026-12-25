@@ -8,6 +8,9 @@ The [runbook](runbook.md) shows how to run a smoke test, compare
 three local engines or check a new revision against saved measurements.
 Read the [first comparison and inspected misses](results/baseline-1/README.md)
 for the results and their limitations.
+The [excerpt selection rerun](results/excerpts-1/README.md) compares
+revisions on the same questions. Its [case list](results/excerpts-1/cases.csv)
+tracks all 41 original evidence gaps and both new losses by question ID.
 
 | Workload | Pages | Development | Held out | Topics |
 | --- | ---: | ---: | ---: | ---: |

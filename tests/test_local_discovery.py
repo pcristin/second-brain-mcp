@@ -150,6 +150,24 @@ class LocalDiscoveryTests(TestCase):
         self.assertFalse(r["recommended_context"])
         self.assertIn("supersession_traversal_limit:64", r["temporal_warnings"])
 
+    def test_compact_recall_supplements_the_passage_that_is_actually_shown(self):
+        hours = "Exhibition hours change on weekends."
+        rule = "Only with a ticket. Exhibition visitor admission closes at five."
+        text = hours + " Parking is behind the building." * 30 + " " + rule
+        digest = self.write(self.path, text)
+        self.vault.rebuild_retrieval_index()
+        args = {"query": "What are the exhibition hours for visitor admission?",
+                "include_recent": False}
+        full = self.ask(args)["recommended_context"][0]
+        compact = self.ask(dict(args, compact=True))["recommended_context"][0]
+        self.assertIn(rule, full["snippet"][:400])
+        self.assertEqual(full["snippet_start"], compact["snippet_start"])
+        self.assertEqual(full["snippet"][:480], compact["snippet"])
+        self.assertIn(hours, compact["additional_excerpt"])
+        self.assertNotIn(rule, compact["additional_excerpt"])
+        self.assertIn(compact["additional_excerpt"], text)
+        self.assertEqual(digest, compact["content_sha256"])
+
     def test_extra_excerpt_is_screened_literal_with_hash_and_retains_first_window(self):
         text = (
             "Exhibition visitor guide. "

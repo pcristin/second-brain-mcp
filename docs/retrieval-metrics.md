@@ -14,6 +14,31 @@ expected paths, expected terms and returned paths. Keep reports from
 explicit vaults private. The scorer never copies page text or snippets
 into the report.
 
+## What a recommendation shows
+
+After ranking and verification, `recall_context` looks for a passage that
+fits in the first 400 characters a short reader might use. It favors
+distinct query words close together in one sentence. Words in the title
+or in most of the recommendations carry less weight. A longer word form
+can help only when another clue matches exactly and there is no exact
+match for a more distinctive term. Ties favor the earliest passage.
+This heuristic can miss a paraphrase or a qualification farther away.
+
+For a long snippet that was scored, `snippet_start` counts Unicode
+characters skipped in the original retrieved text, which may include
+a heading. Zero means the opening was kept. Use this offset only within the
+retrieved snippet. When the start moves, the response sets
+`snippet_truncated` and preserves the rest of the snippet verbatim.
+Compact mode shows up to 480 characters from the same start and may
+include a separately screened `additional_excerpt`. Read the original
+page with `read_page` to check conditions and dates. Use the supplied
+hash when available.
+
+The [shared benchmark](../benchmarks/retrieval/runbook.md) measures exact
+supporting quotes within 400 characters per rank. The `excerpt_terms_at_k`
+metric below uses the returned passages without that additional cutoff.
+`expected_terms_at_1` checks the full page.
+
 ## Migrate to schema version 2
 
 Check `schema_version` before comparing runs. In unversioned reports,

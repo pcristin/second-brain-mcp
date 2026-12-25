@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from . import local_discovery as search
 from . import local_translation as translation
 from . import luna_reader
-from .recall_projection import _PREVIEW, _preview_start
+from .recall_projection import _PREVIEW
 from .retrieval import query_requests_historical_context, search_terms
 
 
@@ -112,9 +112,7 @@ def _extra(body, query, hit):
     terms = {t for t in search_terms(query) if len(t) > 2}
     if len(body) <= _PREVIEW or not terms:
         return ""
-    primary = hit.get("snippet", "")
-    begin = _preview_start(primary, set(search_terms(query)), hit.get("title", ""))
-    shown = primary[begin : begin + _PREVIEW].strip()
+    shown = hit.get("snippet", "")[:_PREVIEW].strip()
     title = set(search_terms(hit.get("title", "")))
     best = None
     for offset in range(0, len(body) - 100, 110):
