@@ -144,6 +144,13 @@ def check_locked(root: Path):
     return binding
 
 
+def check_stored_scope(scope):
+    """Check standalone rows under the same lock as the project and the receipt."""
+    binding = current()
+    if binding and binding.structured and scope != binding.scope:
+        raise ProjectWriteDenied
+
+
 def check_linked_record(root, scope, kind):
     """An explicit task link can follow the label of its verified parent page."""
     binding = current()
@@ -176,7 +183,10 @@ def _bind(vault, name, arguments, project_id):
         structured = False  # Attached tasks follow the validated page.
     elif structured:
         scope = arguments.get("scope", primary)
-        arguments = {**arguments, "scope": scope}
+        # Creates need a destination. Keep transitions byte-for-byte compatible
+        # with old operation receipts and check the stored target in the writer.
+        if arguments.get("action") == "create":
+            arguments = {**arguments, "scope": scope}
         if arguments.get("correction_source"):
             paths = (arguments["correction_source"]["path"],)
     elif name in {"save_memory", "capture_memory"}:

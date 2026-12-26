@@ -351,6 +351,31 @@ class ProjectWriteTests(unittest.TestCase):
     def test_linked_situation_cannot_use_global_as_a_local_label(self):
         self.denied("manage_task", self.linked_task("global"), PINE)
 
+    def test_old_unscoped_transition_receipts_require_the_stored_project(self):
+        create = {"action": "create", "operation_id": "before", "scope": "Cedar"}
+        task = self.ok("manage_task", {**create, "basis": "user_request", "text": "Weigh seeds"}, None)
+        record = self.ok("manage_record", {**create, "kind": "decision", "name": "Seeds", "value": "Blue"}, None)
+        done = {"action": "complete", "operation_id": "weigh", "basis": "user_request",
+                "task_id": task["task_id"], "expected_version": 1}
+        edit = {"action": "edit", "operation_id": "color", "value": "Yellow",
+                "record_id": record["record"]["record_id"], "expected_version": 1}
+        for name, args in (("manage_task", done), ("manage_record", edit)):
+            with self.subTest(name=name):
+                original = self.ok(name, args, None)
+                self.denied(name, args, PINE)
+                receipt = self.ok(name, args)
+                self.assertTrue(receipt["replayed"])
+                self.assertEqual(receipt.get("record", receipt)["version"], 2)
+                self.assertEqual(receipt.get("record"), original.get("record"))
+                self.assertTrue(self.run_tool(name, {**args, "scope": "Cedar"}).is_error)
+
+    def test_no_project_creation_cannot_be_replayed_as_a_scoped_create(self):
+        create = {"action": "create", "operation_id": "prior"}
+        for name, args in (("manage_task", {**create, "text": "Pick flowers", "basis": "user_request"}),
+                           ("manage_record", {**create, "name": "Flowers", "kind": "decision", "value": "Blue"})):
+            self.ok(name, args, None)
+            self.assertTrue(self.run_tool(name, args).is_error)
+
     def test_linked_situation_cannot_use_ambiguous_primary_scope(self):
         args = self.linked_task("Pine")
         self.page("cedar", "Pine", entity_kind="project_definition", project_id=CEDAR)

@@ -26,7 +26,7 @@ from .personal_records import (
     events,
 )
 from .schema_validation import validate_schema
-from .project_writes import check_locked
+from .project_writes import check_locked, check_stored_scope
 
 
 def _receipt(db, record, replayed):
@@ -86,6 +86,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             if old["request_digest"] != request:
                 raise ValueError(CONFLICT)
             row = decode(old)
+            check_stored_scope(row["scope"])
             receipt = _receipt(db, row, True)
             if row["kind"] == "event":
                 from .situation_links import replay
@@ -116,6 +117,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             item = next(events(db, record_id=record_id), None)
             if not item or item["version"] != version:
                 raise ValueError(STALE)
+            check_stored_scope(item["scope"])
             for k in ("kind", "scope"):
                 if fields.pop(k, item[k]) != item[k]:
                     raise ValueError(STALE)

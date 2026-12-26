@@ -4,6 +4,7 @@ from datetime import date
 
 from . import task_schedule, task_store
 from .commitments import action_label, active_notes, task_items
+from .project_writes import check_locked, check_stored_scope
 from .triage_evidence import sensitive_text
 
 INVALID_FIELDS = "use create with text or supply task_id and expected_version from list_commitments"
@@ -144,6 +145,7 @@ def _next_state(db, op, action, fields, notes):
             "due": fields.get("due", ""),
         }
     state = _current(db, fields["task_id"], note, fields["expected_version"])
+    check_stored_scope(state["scope"])
     if not note and "scope" in fields and fields["scope"] != state["scope"]:
         raise ValueError(TASK_SCOPE)
     if action == "track":
@@ -237,7 +239,6 @@ def manage_task(vault, *, action, operation_id, basis, **fields):
     op = task_store.digest(operation_id)
     request = task_store.digest(action, basis, fields)
     with vault._wiki_source_read_lock():
-        from .project_writes import check_locked
         check_locked(vault.root)
         notes = active_notes(vault.root)[0] if "read_page" in fields else {}
         with vault._mutation_lock(), task_store.connection(vault.root, write=True) as db:
@@ -245,6 +246,7 @@ def manage_task(vault, *, action, operation_id, basis, **fields):
             if prior:
                 if prior["request_digest"] != request:
                     raise ValueError(CONFLICT)
+                check_stored_scope(prior["scope"])
                 from .situation_links import replay
 
                 return replay(
