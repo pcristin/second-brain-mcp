@@ -16,11 +16,13 @@ class FilteredWikiSnapshot:
     hashes: dict[str, str]
 
     @classmethod
-    def capture(cls, context, selected, *, page_types=(), scope=None):
+    def capture(cls, context, selected, *, page_types=(), scope=None, project_paths=None):
         with context.read_snapshot() as generation:
             hashes = {}
-            for page in (context.root / 'wiki').rglob('*.md'):
-                path = page.relative_to(context.root).as_posix()
+            paths = project_paths if project_paths is not None else (
+                page.relative_to(context.root).as_posix() for page in (context.root / 'wiki').rglob('*.md')
+            )
+            for path in paths:
                 try:
                     raw = safe_evidence_path(context.root, path).read_bytes()
                     metadata = parse_frontmatter(raw.decode('utf-8')) or {}

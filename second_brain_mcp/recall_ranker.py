@@ -166,7 +166,8 @@ def rank_recall_signals(
             if len(values) > 1:
                 eligible_conflicts.append({**conflict, 'values': values})
         selection['conflicts'] = eligible_conflicts
-    candidates = restrict_candidates(query_text, request.scope, candidates, temporal)
+    candidates = restrict_candidates(query_text, request.scope, candidates, temporal,
+                                     project_selected=request.project_paths is not None)
     from .corrections import restrict
     candidates = restrict(context.root,candidates,temporal,request.as_of)
     if requested_prs := {m[1] for m in PR_REF.finditer(query_text)}:
@@ -329,6 +330,8 @@ def rank_recall_signals(
         "scope": request.scope,
         "retrieval_selection": {
             **discovery,
+            **({"project_id": request.project_id, "project_filter": "registered_wiki"}
+               if request.project_id else {}),
             "scope_filter": "exact_metadata" if request.scope else "unfiltered",
             "scope_match": ("matched" if ranked else "none") if request.scope else "not_requested",
             "selected_candidates": len(ranked),

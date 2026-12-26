@@ -130,6 +130,30 @@ Use the respective entries in the two clients. Then try a handoff.
    `recall_context` with `mode=fast`, followed by `read_page` on the suggested path.
 3. Compare the page path and the reason with the writer's receipt.
 
+### Recall a registered project
+
+Use `list_projects` to find the registered name, alias, ID or definition path.
+For example, if a release note belongs to the registered project Cedar and
+has the scope `QA`, both of these requests can find it.
+
+```json
+{"query": "release checklist", "project": "Cedar"}
+```
+
+```json
+{"query": "release checklist", "project": "Cedar", "scope": "QA"}
+```
+
+The first `recall_context` call searches member pages across scopes. The
+second narrows the search to the exact page scope. Tags and page types can
+also narrow the results. Explicit memberships take precedence. A page without
+one qualifies when its scope uniquely identifies the project. A shared prefix
+alone is insufficient. Unknown or ambiguous projects return an error.
+
+Project recall covers wiki pages only. Personal records, original captures
+and imported reports are omitted. Use `project_catchup` for checkpoints,
+decisions and tracked tasks. These filters leave client permissions unchanged.
+
 ## Troubleshooting and removal
 
 - **Existing directory** · A fresh vault needs a new directory. For an existing

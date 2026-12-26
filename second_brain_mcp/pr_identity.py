@@ -86,7 +86,7 @@ def _matches(doc, number):
     return primary_pr(doc["title"]) == number
 
 
-def _selection_for_paths(selection, paths):
+def restrict_selection(selection, paths):
     # Keep warning types and conservative conflict handling without presenting unrelated paths.
     def diagnostic(warning):
         parts = warning.split(":")
@@ -104,13 +104,18 @@ def _selection_for_paths(selection, paths):
     selection["conflicts"] = conflicts
 
 
-def restrict_candidates(query, scope, candidates, temporal):
+def restrict_candidates(query, scope, candidates, temporal, *, project_selected=False):
     """Keep all temporal, scope and taxonomy filters. Never introduce a new path."""
     number = single_pr(query)
     if not number:
         return candidates
     documents = temporal["candidates_by_path"]
     eligible = {p: documents[p] for p in candidates if p in documents}
+    if project_selected:
+        # The caller already resolved the parent. Child labels can differ for one PR.
+        filtered = {p: candidates[p] for p, d in eligible.items() if _matches(d, number)}
+        restrict_selection(temporal["selection"], filtered)
+        return filtered
     scopes = {d["scope"] for d in eligible.values()} - {"", "global"}
     named = {scope} if scope else {s for s in scopes if _mentions(s, query)}
     if not named and (hint := _project_before_pr(query)):
@@ -127,5 +132,5 @@ def restrict_candidates(query, scope, candidates, temporal):
         or d["scope"] == "global"
         and any(_mentions(s, d["title"]) for s in named)
     }
-    _selection_for_paths(temporal["selection"], filtered)
+    restrict_selection(temporal["selection"], filtered)
     return filtered

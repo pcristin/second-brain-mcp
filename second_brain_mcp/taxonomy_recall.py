@@ -51,6 +51,8 @@ class TaxonomyRecallService:
                 matched = {}
                 for row in rows:
                     metadata = json.loads(row[0])
+                    if request.project_paths is not None and metadata['path'] not in request.project_paths:
+                        continue
                     if can_influence_default_recall(metadata.get('trust_zone', '')):
                         matched[metadata['path']] = metadata
                 candidates = self._expand_links(conn, matched)

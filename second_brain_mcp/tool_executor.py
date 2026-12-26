@@ -70,6 +70,7 @@ for _filter_tool in FILTER_TOOLS:
         'tags must be a list containing at most 16 catalog tags',
         'tags must contain known nonblank catalog tags',
     })
+PUBLIC_WRITE_VALIDATION_ERRORS['recall_context'] |= {"project must identify one registered project"}
 PUBLIC_WRITE_VALIDATION_ERRORS['get_memory_catalog'] = frozenset({
     'category must be a known nonblank catalog category',
     'query must be a string of at most 2000 characters',

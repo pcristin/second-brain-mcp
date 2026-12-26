@@ -24,6 +24,8 @@ class RecallRequest:
     tags: list[str] | None = None
     tag_match: str = "and"
     agent_view: str = ""
+    project_id: str | None = None
+    project_paths: frozenset[str] | None = None
 
 
 def normalize_recall_request(request: RecallRequest, *, mode: str) -> RecallRequest:
@@ -54,4 +56,5 @@ def normalize_recall_request(request: RecallRequest, *, mode: str) -> RecallRequ
         scope=scope,
         as_of=as_of, category=selected.category, tags=list(selected.tags), tag_match=selected.tag_match,
         agent_view=request.agent_view,
+        project_id=request.project_id, project_paths=request.project_paths,
     )

@@ -95,8 +95,8 @@ def restrict(root, candidates, temporal, as_of):
     blocked = superseded(root, temporal["candidates_by_path"], when)
     if not blocked:
         return candidates
-    from .pr_identity import _selection_for_paths
+    from .pr_identity import restrict_selection
 
     remaining = {p: c for p, c in candidates.items() if p not in blocked}
-    _selection_for_paths(temporal["selection"], temporal["candidates_by_path"].keys() - blocked)
+    restrict_selection(temporal["selection"], temporal["candidates_by_path"].keys() - blocked)
     return remaining

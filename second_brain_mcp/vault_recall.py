@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import time
 from typing import Any
 
@@ -11,6 +11,7 @@ from .taxonomy_filters import TaxonomyFilter
 from .query_cache import QueryEmbeddingCache
 from .memory_capture import PAGE_TYPES
 from .memory_validation import validate_enum
+from .project_catalog import resolve_recall_project
 from .recall_context import RecallContext
 from .recall_service import RecallPorts, recall_context as coordinate_recall_context
 from .recall_request import RecallRequest
@@ -40,6 +41,7 @@ class RecallService:
         as_of: str | None = None,
         category=None, tags=None, tag_match="and",
         agent_view="",
+        project: str | None = None,
     ) -> dict[str, Any]:
         wall_started = time.monotonic()
         selected = TaxonomyFilter.parse(category, tags, tag_match)
@@ -67,7 +69,7 @@ class RecallService:
                     initial_snapshot.enter_context(self.context.read_snapshot())
                 record_recall_diagnostic("capture_overlap_snapshot")
             result, checked_verdict = self._read_once(
-                request, selected, deadline_seconds, self.context.target_seconds, memo,
+                request, selected, deadline_seconds, self.context.target_seconds, memo, project,
             )
         elapsed = time.monotonic() - wall_started
         if ((checked_verdict and not balanced) or not refresh_index or elapsed >= deadline_seconds
@@ -92,7 +94,7 @@ class RecallService:
                         raise TimeoutError("fast retry snapshot exceeded deadline")
                 fresh, _ = self._read_once(
                     request, selected, deadline_seconds - elapsed,
-                    max(0.0, self.context.target_seconds - elapsed), memo,
+                    max(0.0, self.context.target_seconds - elapsed), memo, project,
                 )
         except TimeoutError:
             result["stage_timings_ms"]["total"] = int((time.monotonic() - wall_started) * 1000)
@@ -103,7 +105,7 @@ class RecallService:
         fresh["rerank_attempts"] += result["rerank_attempts"]
         return fresh
 
-    def _read_once(self, request, selected, deadline_seconds, target_seconds, rerank_memo):
+    def _read_once(self, request, selected, deadline_seconds, target_seconds, rerank_memo, project):
         query, scope, as_of = request.query, request.scope, request.as_of
         limit, refresh_index = request.limit, request.refresh_index
         query_cache = QueryEmbeddingCache(self.context.database_path, taxonomy_identity=selected.identity)
@@ -113,6 +115,17 @@ class RecallService:
 
         refresh_memo = RecallRefreshMemo(self.context.root.as_posix(), include_recent=request.include_recent)
         source_generation = RecallSourceGeneration()
+        if project is not None:
+            # Bind the parent and its members to this attempt, including balanced retries.
+            lookup_started = time.monotonic()
+            with self.context.read_snapshot() as generation:
+                source_generation.observe(generation)
+                pid, paths = resolve_recall_project(self.context.root, project)
+            elapsed = time.monotonic() - lookup_started
+            deadline_seconds = max(0.0, deadline_seconds - elapsed)
+            target_seconds = max(0.0, target_seconds - elapsed)
+            request = replace(request, project_id=pid, project_paths=paths)
+            discovery_constraints["project_paths"] = paths
 
         def with_refresh_memo(callback, *args, **kwargs):
             with bind_recall_refresh(refresh_memo):
@@ -205,6 +218,14 @@ class RecallService:
         stages['verification'] = int((time.monotonic() - verify_started) * 1000)
         result = finalize_pinned_response(self.context, source_generation, result)
         focus_recommendations(result)
+        if request.project_paths is not None:
+            # Raw captures and imported sources have no registered wiki membership.
+            for key in ("attributed_context", "attributed_source"):
+                result[key + "_status"] = {"returned": 0, "discovery_complete": False,
+                                           "warnings": ["project_wiki_only"]}
+            result["attributed_context"] = []
+            result["attributed_source_context"] = []
+            return result, checked_verdict
         # Original reports never enter ranking, verification, or answer evidence.
         from .attributed_capture_recall import attributed_capture_context
         attribution_started = time.monotonic()

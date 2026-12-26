@@ -58,12 +58,12 @@ class Vault:
                        include_semantic: bool = True, include_derived_signals: bool = True,
                        refresh_index: bool = True, deadline_seconds: float = 8.0,
                        scope: str | None = None, as_of: str | None = None,
-                       category=None, tags=None, tag_match="and", agent_view="") -> dict[str, Any]:
+                       category=None, tags=None, tag_match="and", agent_view="", project: str | None = None) -> dict[str, Any]:
         from .taxonomy_filters import TaxonomyFilter
         return self.recall.recall_context(
             query, page_types, limit, include_recent, mode, include_semantic,
             include_derived_signals, refresh_index, deadline_seconds, scope, as_of,
-            agent_view=agent_view, **TaxonomyFilter.parse(category, tags, tag_match).kwargs)
+            agent_view=agent_view, project=project, **TaxonomyFilter.parse(category, tags, tag_match).kwargs)
     _gather_local_recall_signals = recall_adapter._gather_local_recall_signals
     _rank_recall_signals = recall_adapter._rank_recall_signals
     _empty_recall_candidate = staticmethod(recall_adapter._empty_recall_candidate)

@@ -15,6 +15,7 @@ def eligible(request):
         request.mode == "fast"
         and request.include_semantic
         and request.refresh_index
+        and request.project_paths is None
         and not (request.scope or request.page_types or request.as_of or request.tags or request.category)
         and len(request.query) <= 400
         and len(search_terms(request.query)) >= 2

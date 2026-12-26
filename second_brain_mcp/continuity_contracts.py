@@ -70,8 +70,9 @@ def review_tools(annotations):
             "project_catchup",
             "Resume a project or explain a decision",
             "Where did we leave off? Get current project checkpoints, decisions with rationale, open tasks "
-            "and recent cited notes. Use exact project name, ID, path or scope. Specify scope to exclude "
-            "global associations. Use topic='PR #42' for exact PR handoff (also filters tasks), since for "
+            "and recent cited notes. Use project name, alias, ID, path or scope. Registered projects include "
+            "member notes across scopes. Add the exact project scope to narrow. Use topic='PR #42' for "
+            "exact PR handoff (also filters tasks), since for "
             "recent changes, history=true for checkpoint changes, prior choices and explicit PR review "
             "verdicts including the last pre-window day as baseline. Current checkpoints "
             "remain visible. Read cited pages to verify. Related titles are only leads. "
