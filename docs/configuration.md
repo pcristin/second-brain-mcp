@@ -26,8 +26,9 @@ state. A Git clone alone omits ignored files, credentials and derived state.
 The service uses `/mcp`. For example, an origin of `https://notes.example.org`
 advertises `https://notes.example.org/mcp`. The host and origin allowlists use
 the configured origin and local addresses. The optional OAuth adapter supports
-ChatGPT connector callbacks. Run its local management command with the same
-public origin and state file as the service. Keep each issuer's state separate.
+ChatGPT and [hosted Claude connectors](#connect-claude-to-a-personal-vault).
+Run its local management command with the same public origin and state file
+as the service. Keep each issuer's state separate.
 
 Fast recall runs locally by default. Read-only access can still build local
 indexes, record metrics and complete pending recovery. Enabling an AI provider
@@ -181,6 +182,38 @@ python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope globa
   Notes and sign-in screens run no scripts. Older views can expire.
   Sign out and close displayed pages when finished. Stop the local viewer
   with Ctrl+C to invalidate the terminal code.
+
+## Connect Claude to a personal vault
+
+Use a publicly reachable HTTPS endpoint with OAuth enabled. For a local
+Claude Code process, see the [stdio setup](agent-quickstart.md#2-connect-a-client).
+
+**Organization owner.** Under **Organization settings → Connectors**, add a
+custom **Web** connector named **Second Brain**. Enter the full MCP URL, for
+example `https://notes.example.org/mcp`. Choose **OAuth** and **Automatic
+registration (DCR)**. Leave auto-connect off and the credential and extra
+header fields empty. Save the connector. The vault owner will sign in
+separately. See [Claude's connector settings](https://claude.com/docs/connectors/custom/add-unlisted).
+
+**Vault owner.** Keep enrollment closed until you're ready to connect.
+Use the [local management command](#checking-an-oauth-connection) below
+with `open-enrollment` in place of `status`. Within ten minutes, click
+**Connect** beside Second Brain in your own Claude account. Check that the
+waiting page is on your server and shows `claude.ai` as the destination.
+Run the same local command with `approve REQUEST_ID` using only the ID
+from that tab. Leave it open until Claude reconnects. Approval closes
+enrollment and cancels other pending requests. If you cancel, run
+`close-enrollment`.
+
+The [hosted Claude callback](https://claude.com/docs/connectors/building/authentication)
+is exactly `https://claude.ai/api/mcp/auth_callback`. Claude can register
+without a client secret and uses S256 PKCE. ChatGPT registrations still
+require a secret. Every new connection requires local approval.
+
+**Each approved connection gets the same personal vault**, including
+write tools when enabled. Never approve a teammate's request or put a
+personal bearer token in a shared connector. Consider your organization's
+data policies before bringing personal content into work conversations.
 
 ## Checking an OAuth connection
 
