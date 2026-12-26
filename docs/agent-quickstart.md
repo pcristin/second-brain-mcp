@@ -144,7 +144,7 @@ has the scope `QA`, both of these requests can find it.
 {"query": "release checklist", "project": "Cedar", "scope": "QA"}
 ```
 
-The first `recall_context` call searches member pages across labels. The
+The first `recall_context` call searches member pages across scopes. The
 second narrows the search to the exact page scope. Tags and page types can
 also narrow the results. Explicit memberships take precedence. A page without
 one qualifies when its scope uniquely identifies the project. A shared prefix

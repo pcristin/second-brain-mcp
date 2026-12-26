@@ -2,10 +2,13 @@
 
 import hashlib
 import json
-from unittest.mock import patch
+from dataclasses import replace
+from unittest.mock import Mock, patch
 
 from second_brain_mcp import recall_service
+from second_brain_mcp.recall_request import RecallRequest
 from second_brain_mcp.vault import Vault
+from second_brain_mcp.vault_recall_adapter import local_recall_service
 from tests.second_brain_test_support import FakeOpenAIClient
 from tests.test_personal_records import RecordFixture
 
@@ -154,3 +157,18 @@ class ProjectRecallTests(RecordFixture):
                                               limit=1, include_recent=False)
                 self.assertEqual([x["path"] for x in result["recommended_context"]], [child])
                 self.assertIn(signal, result["recommended_context"][0]["rank_signals"])
+
+    def test_no_broader_lexical_fallback_if_path_aware_search_is_unavailable(self):
+        fallback = Mock(return_value=[{"path": "wiki/unrelated.md"}])
+        service = local_recall_service(Vault(self.root))
+        service = replace(service, context=replace(service.context, search_eligible=None,
+                                                  scoped_search=fallback, search_wiki=fallback))
+        for scope in (None, "Cedar"):
+            with self.subTest(scope=scope):
+                result = service.gather(RecallRequest(
+                    query="Orchid", scope=scope, project_id=CEDAR, project_paths=frozenset({self.definition}),
+                    include_recent=False, include_derived_signals=False,
+                ))
+                self.assertEqual(result["lexical"], [])
+                self.assertIn("filtered_lexical_unavailable", result["missing_signals"])
+                fallback.assert_not_called()

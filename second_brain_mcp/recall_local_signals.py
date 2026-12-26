@@ -37,8 +37,13 @@ class LocalRecallService:
         with measure_local_recall_step("lexical"):
             lexical = []
             if query_text:
-                if allowed is not None and self.context.search_eligible:
-                    matches = self.context.search_eligible(query_text, allowed)
+                if allowed is not None:
+                    # A scope-only or unrestricted backend cannot enforce a path set.
+                    if self.context.search_eligible is None:
+                        missing_signals.append("filtered_lexical_unavailable")
+                        matches = []
+                    else:
+                        matches = self.context.search_eligible(query_text, allowed)
                 elif request.scope and self.context.scoped_search:
                     matches = self.context.scoped_search(query_text, request.scope, **selected.kwargs)
                 else:
