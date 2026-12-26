@@ -244,17 +244,22 @@ Keep the file outside the checkout, wiki and version control. Run the same appro
 without `--project` to use the matching default. The local approval command
 reads the file. Missing entries leave the connection unfiltered. The owner
 can override one approval with `--project` or opt out with `--no-project`.
-The selection follows that grant through token renewal. Changes to the file
-apply to future approvals only. Reconnect to change an existing connection.
+The selection survives renewal on versions that support project defaults.
+An older server ignores the preference and may discard it during renewal.
+After a rollback, verify the project ID and reconnect on a supported version
+if needed. Changes to the file apply to future approvals only.
 Every new grant still needs its own approval. Static clients are unchanged.
 
 The default applies to `recall_context`, `answer_context`, `search_wiki`,
 `semantic_search_wiki`, `hybrid_search_wiki` and `list_recent`. An explicit
 `project` overrides it. Exact page scope, tags and page types narrow the
-selection where supported. Project recall and answers omit unrelated
-personal context and raw reports. For records, tasks, agendas, daily and
+selection where supported. Defaulted recall and answers can also surface
+facts and reminders in the project's exact scope. Explicit project filters
+are wiki-only. For records, tasks, agendas, daily and
 periodic reviews, situations, conditions, inventory and incident lookups, an
 omitted scope defaults to the project's exact scope or its registered name.
+If that scope is ambiguous, wiki results omit personal cues and structured
+lookups require an explicit scope.
 
 **This is a retrieval preference.** It does not restrict access to the vault.
 Explicit lookups, direct page reads, other tools and enabled writes retain

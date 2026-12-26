@@ -221,8 +221,9 @@ class ToolExecutor:
                     f"invalid tool arguments: {safe_detail}"
                 ) from exc
             failure_stage = "handler"
-            options = apply_default(self.vault, name, arguments, default_project) if default_project else arguments
-            result = normalize_tool_result(name, handler.invoke(options))
+            if default_project:
+                arguments = apply_default(self.vault, name, arguments, default_project)
+            result = normalize_tool_result(name, handler.invoke(arguments))
             failure_stage = "output_validation"
             try:
                 validate_schema(result, self.tool_schemas[name]["outputSchema"])

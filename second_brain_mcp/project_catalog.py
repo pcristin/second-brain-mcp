@@ -135,7 +135,7 @@ def page_memberships(metadata: dict) -> list[dict]:
         return []
 
 
-def _registered_scope_project(scope, catalog):
+def registered_scope_project(scope, catalog):
     """A legacy scope must identify one project across aliases and exact scopes."""
     if not scope or scope == "global":
         return None
@@ -169,11 +169,15 @@ def registered_project_paths(project: dict, catalog: dict, documents: dict) -> f
             continue
         scope = meta.get("scope", record.get("scope", ""))
         if scope not in legacy:
-            owner = _registered_scope_project(scope, catalog)
+            owner = registered_scope_project(scope, catalog)
             legacy[scope] = owner is not None and owner["project_id"] == pid
         if legacy[scope]:
             paths.add(path)
     return frozenset(paths)
+
+
+class ApprovedProjectId(str):
+    """A grant stores a stable ID, while explicit tool input can also be an alias."""
 
 
 def resolve_recall_project(root: Path, identity: str) -> tuple[str, frozenset[str]]:
@@ -184,12 +188,7 @@ def resolve_recall_project(root: Path, identity: str) -> tuple[str, frozenset[st
     snapshot = wiki_metadata(root)
     catalog = load_project_catalog(root, snapshot=snapshot)
     project = resolve_project_identity(identity, catalog)["project"]
-    # A stored grant UUID must never start matching another project's alias.
-    try:
-        requested_id = str(uuid.UUID(identity))
-    except ValueError:
-        requested_id = None
-    if not project or (requested_id and project["project_id"] != requested_id):
+    if not project or (isinstance(identity, ApprovedProjectId) and project["project_id"] != identity):
         raise ValueError("project must identify one registered project")
     return project["project_id"], registered_project_paths(project, catalog, snapshot)
 

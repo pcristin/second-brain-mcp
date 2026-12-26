@@ -18,7 +18,8 @@ from .briefing import daily_briefing
 from .inventory import inventory_status
 from .incidents import troubleshoot
 from .conditions import check_conditions
-from .personal_query import list_records, with_personal_context
+from .personal_query import list_records
+from .client_project import discovery_context
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             as_of=arguments.get("as_of"), **filter_arguments(arguments), **options,
         )
         view = compact_recall(result) if arguments.get("compact") else result
-        return view if "project" in arguments else with_personal_context(vault,arguments,view)
+        return discovery_context(vault, arguments, view)
 
     def answer(arguments):
         result = vault.answer_context(
@@ -63,7 +64,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             **{k: arguments[k] for k in ("scope", "as_of", "project") if k in arguments},
             **filter_arguments(arguments),
         )
-        return result if "project" in arguments else with_personal_context(vault, arguments, result)
+        return discovery_context(vault, arguments, result)
 
     return [
         ToolHandler('get_memory_catalog', lambda arguments: get_memory_catalog(**arguments)),

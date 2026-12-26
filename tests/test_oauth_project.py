@@ -182,6 +182,44 @@ class GrantProjectTests(unittest.IsolatedAsyncioTestCase):
                 result = executor.execute(name, args, default_project=CEDAR)
                 self.assertTrue(result.is_error)
                 self.assertIn("registered project", result.content[0]["text"])
+        # The same text is a legitimate alias when a caller deliberately names it.
+        explicit = executor.execute("search_wiki", {"query": "Orchid", "project": CEDAR})
+        self.assertFalse(explicit.is_error)
+        self.assertEqual([x["path"] for x in explicit.structured_content["items"]], ["wiki/review-Pine.md"])
+
+    def test_audit_uses_effective_filters_after_input_validation(self):
+        executor = ToolExecutor(Vault(self.root))
+        with patch.object(executor, "_audit_best_effort") as audit:
+            args = {"query": "Orchid"}
+            executor.execute("search_wiki", args, default_project=CEDAR)
+            self.assertEqual(audit.call_args.args[1], {**args, "project": CEDAR})
+            executor.execute("list_records", {}, default_project=CEDAR)
+            self.assertEqual(audit.call_args.args[1], {"scope": "Cedar"})
+            executor.execute("search_wiki", {"limit": -1}, default_project=CEDAR)
+            self.assertEqual(audit.call_args.args[1], {"limit": -1})
+
+    def test_defaulted_discovery_keeps_only_project_cues_and_preserves_child_scope_matches(self):
+        executor = ToolExecutor(Vault(self.root, write_enabled=True))
+        for scope in ("Cedar", "Pine", "global"):
+            result = executor.execute("manage_record", {
+                "action": "create", "operation_id": f"cue-{scope}", "kind": "reminder",
+                "name": "Orchid", "value": f"Check {scope}", "scope": scope,
+            })
+            self.assertFalse(result.is_error, result.content)
+        for name in ("recall_context", "answer_context"):
+            with self.subTest(tool=name):
+                args = {"query": "Orchid release"}
+                result = executor.execute(name, args, default_project=CEDAR)
+                self.assertFalse(result.is_error, result.content)
+                self.assertIn("wiki/review-Cedar.md", json.dumps(result.structured_content))
+                self.assertIn("personal_context", result.structured_content)
+                records = result.structured_content["personal_context"]["items"]
+                self.assertEqual([r["scope"] for r in records], ["Cedar"])
+                for filters in ({"scope": "QA"}, {"scope": "Pine"}, {"include_reminders": False},
+                                {"project": "Pine"}, {"page_types": ["decision"]}):
+                    filtered = executor.execute(name, {**args, **filters}, default_project=CEDAR)
+                    self.assertFalse(filtered.is_error, filtered.content)
+                    self.assertNotIn("personal_context", filtered.structured_content)
 
     def test_records_default_to_canonical_scope_without_changing_writes_or_explicit_filters(self):
         executor = ToolExecutor(Vault(self.root, write_enabled=True))
@@ -196,3 +234,16 @@ class GrantProjectTests(unittest.IsolatedAsyncioTestCase):
         for filters, expected in (({}, "Cedar"), ({"scope": "Pine"}, "Pine")):
             result = executor.execute("list_records", filters, default_project=CEDAR)
             self.assertEqual([i["scope"] for i in result.structured_content["items"]], [expected])
+
+    def test_ambiguous_record_scope_keeps_wiki_members_but_omits_unassignable_cues(self):
+        self.page("Pine", "Cedar", "project", "Pine", project_id=PINE, entity_kind="project_definition")
+        executor = ToolExecutor(Vault(self.root, write_enabled=True))
+        self.assertFalse(executor.execute("manage_record", {
+            "action": "create", "operation_id": "cue-shared", "kind": "reminder",
+            "name": "Orchid", "value": "Unassigned", "scope": "Cedar",
+        }).is_error)
+        result = executor.execute("recall_context", {"query": "Orchid"}, default_project=CEDAR)
+        self.assertEqual([x["path"] for x in result.structured_content["recommended_context"]],
+                         ["wiki/review-Cedar.md"])
+        self.assertNotIn("personal_context", result.structured_content)
+        self.assertTrue(executor.execute("list_records", {}, default_project=CEDAR).is_error)
