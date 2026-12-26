@@ -18,7 +18,10 @@ def project_line(project_id: str) -> str:
 
 def review_project(block: str) -> str:
     """Only the structural field before the indented context assigns a parent."""
-    fields = re.findall(r"^- Project ID:(.*)$", block.partition("\n- Context:")[0], re.MULTILINE)
+    header, _, context = block.partition("\n- Context:")
+    if re.search(r"^- Project ID:", context, re.MULTILINE):
+        raise ValueError("misplaced review project")
+    fields = re.findall(r"^- Project ID:(.*)$", header, re.MULTILINE)
     if not fields:
         return ""
     if len(fields) != 1 or fields[0] != " " + str(UUID(fields[0].strip())):
@@ -26,19 +29,15 @@ def review_project(block: str) -> str:
     return fields[0].strip()
 
 
-def project_blocks(raw: bytes, project_id: str) -> bytes:
-    """Filter before parsing, including raw output, archives and pagination."""
-    text = raw.decode("utf-8")
-    starts = [match.start() for match in _HEADINGS.finditer(text)]
-    selected = []
-    for start, end in zip(starts, starts[1:] + [len(text)]):
-        block = text[start:end]
-        try:
-            if review_project(block) == project_id:
-                selected.append(block)
-        except ValueError:
-            continue
-    return "".join(selected).encode("utf-8")
+def review_blocks(text: str):
+    matches = list(_HEADINGS.finditer(text))
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        yield match.group(1).strip(), text[match.start():end]
+
+
+def is_capture_request(title, block):
+    return bool(re.fullmatch(r"Captured input review [a-f0-9]{64}", title) and "\n- Context:" in block)
 
 
 def review_id_for_heading(heading: str) -> str:
@@ -122,12 +121,8 @@ def review_provenance(block: str) -> dict:
 
 def review_items(text: str, *, default_status: str) -> list[dict]:
     """Parse review blocks while preserving the raw Markdown response."""
-    matches = list(_HEADINGS.finditer(text))
     items = []
-    for index, match in enumerate(matches):
-        heading = match.group(1).strip()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        block = text[match.start() : end]
+    for heading, block in review_blocks(text):
         status = review_status(block)
         resolved_metadata = re.search(
             r"^-(?: Resolved by| Resolution| Memory):",

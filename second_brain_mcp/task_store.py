@@ -10,6 +10,8 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .project_writes import ProjectWriteDenied
+
 DB_REL = ".second-brain-state/tasks.sqlite3"
 _SCHEMA = """
 CREATE TABLE task_events (
@@ -99,6 +101,8 @@ def connection(root, *, write=False):
                 db.execute("BEGIN")
             with db:
                 yield db
+    except ProjectWriteDenied:
+        raise
     except (sqlite3.Error, OSError) as exc:
         raise TaskStoreUnavailable from exc
 

@@ -144,6 +144,13 @@ def check_locked(root: Path):
     return binding
 
 
+def check_linked_record(root, scope):
+    """An attached task's page may have a different parent than its local label."""
+    if binding := current():
+        record = Binding(binding.project_id, scope, (), True)
+        record.validate(root, *_project(root, binding.project_id))
+
+
 def _bind(vault, name, arguments, project_id):
     project, catalog = _project(vault.root, project_id)
     primary = _primary_scope(project)

@@ -132,6 +132,28 @@ class ProjectWriteTests(unittest.TestCase):
             self.denied("update_memory", self.update("local"))
         self.assertEqual((self.root / "wiki/local.md").read_bytes(), before)
 
+    def test_owner_can_confirm_a_committed_pre_upgrade_update_without_writing_again(self):
+        from second_brain_mcp import memory_operations
+        original = memory_operations.apply_operation
+        def old_manifest(*args, **kwargs):
+            kwargs["metadata"].pop("intent_version", None)
+            return original(*args, **kwargs)
+        args = self.update("local")
+        with patch.object(memory_operations, "apply_operation", side_effect=old_manifest):
+            first = self.ok("update_memory", args, None)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root)
+        confirmed = self.ok("update_memory", args)
+        self.assertEqual(confirmed["outcome"], "already_applied")
+        self.assertEqual(confirmed["path"], first["path"])
+        self.assertEqual(self.ok("update_memory", {**args, "content": "Another report."})["outcome"], "conflict")
+        self.denied("update_memory", args, PINE)
+        self.assertEqual(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root), head)
+
+    def test_scoped_retry_does_not_adopt_an_unrestricted_new_update(self):
+        args = self.update("local")
+        self.assertEqual(self.ok("update_memory", args, None)["outcome"], "applied")
+        self.assertEqual(self.ok("update_memory", args)["outcome"], "conflict")
+
     def test_lifecycle_and_unbounded_writes(self):
         args = {"path": "wiki/foreign.md", "reason": "Old draft."}
         for name in ("forget_memory", "retract_memory", "restore_memory"):
@@ -245,6 +267,40 @@ class ProjectWriteTests(unittest.TestCase):
         self.assertEqual(self.meta(result["memory_path"])["scope"], "Plant care")
         self.assertEqual(self.ok("capture_memory", args)["requested_action"]["status"], "resolved")
 
+    def test_replayed_capture_checks_committed_project_line(self):
+        args = {"purpose": "request_review", "content": "New report."}
+        self.ok("capture_memory", args)
+        inbox = self.root / "reviews/inbox.md"
+        original = inbox.read_text()
+        line = f"- Project ID: {CEDAR}\n"
+        for altered in ("", line.replace(CEDAR, PINE), line * 2, line.replace(CEDAR, "unknown")):
+            with self.subTest(line=altered):
+                inbox.write_text(original.replace(line, altered))
+                subprocess.run(["git", "commit", "-qm", "changed label", "--", "reviews/inbox.md"],
+                               cwd=self.root, check=True, capture_output=True)
+                retry = self.run_tool("capture_memory", args)
+                self.assertTrue(retry.is_error)
+                self.assertIn("capture_review_failed", retry.content[0]["text"])
+                self.assertEqual(self.ok("list_reviews", {"include_raw": True}, PINE)["inbox"], "")
+
+    def test_legacy_capture_can_recover_parent_from_verified_original_on_owner_promotion(self):
+        args = {"purpose": "request_review", "content": "A prior capture.", "scope": "Fieldwork"}
+        capture = self.ok("capture_memory", args)
+        inbox = self.root / "reviews/inbox.md"
+        inbox.write_text(inbox.read_text().replace(f"- Project ID: {CEDAR}\n", ""))
+        item, = self.ok("list_reviews", {})["items"]
+        self.assertEqual(self.ok("list_reviews", {}, PINE)["total"], 0)
+        source = self.root / capture["path"]
+        saved = source.read_bytes()
+        source.write_bytes(saved + b"\n")
+        self.assertEqual(self.ok("list_reviews", {})["total"], 0)
+        with self.assertRaises(ValueError):
+            self.vault.promote_review_to_memory(title=item["title"], content="Approved.")
+        source.write_bytes(saved)
+        result = self.vault.promote_review_to_memory(title=item["title"], content="Approved.")
+        self.assert_link(result["memory_path"])
+        self.assertEqual(self.ok("capture_memory", args)["requested_action"]["status"], "resolved")
+
     def test_tasks_require_project_scope_or_a_verified_project_page(self):
         create = {"basis": "user_request", "action": "create", "operation_id": "task1", "text": "Buy pots"}
         self.denied("manage_task", {**create, "scope": "Pine"})
@@ -262,6 +318,23 @@ class ProjectWriteTests(unittest.TestCase):
         self.denied("retract_memory", {"path": "wiki/legacy.md", "reason": "Test"})
         self.page("pine", "Pine", entity_kind="project_definition", project_id=CEDAR)
         self.denied("retract_memory", {"path": "wiki/local.md", "reason": "Test"})
+
+    def test_attached_task_cannot_update_a_situation_outside_the_grant(self):
+        self.page("attached", "Cedar", [PINE], speaker_role="owner", trust_zone="canonical", status="active")
+        page = self.root / "wiki/attached.md"
+        self.commit()
+        ref = {"path": "wiki/attached.md", "expected_content_sha256": hashlib.sha256(page.read_bytes()).hexdigest()}
+        task = self.ok("manage_task", {"basis": "user_request", "action": "create", "operation_id": "attach",
+                       "read_page": ref, "text": "Water orchids"}, PINE)
+        self.ok("manage_record", {"action": "create", "operation_id": "situation", "kind": "situation",
+            "situation": "Garden", "name": "Orchids", "value": "Pending", "state": "open",
+            "tracks": {"kind": "task", "id": task["task_id"], "version": 1}})
+        args = {"action": "complete", "operation_id": "water", "basis": "user_request",
+                "task_id": task["task_id"], "expected_version": 1, "read_page": ref}
+        self.denied("manage_task", args, PINE)
+        self.assertEqual(self.ok("list_commitments", {"scope": "Cedar"})["items"][0]["version"], 1)
+        self.assertEqual(self.ok("list_records", {"kind": "situation"})["items"][0]["version"], 1)
+        self.assertEqual(self.ok("manage_task", args, None)["situation_updates"][0]["version"], 2)
 
     def test_unique_project_id_allows_a_new_wiki_note_even_when_two_projects_share_a_scope(self):
         self.page("pine", "Cedar", entity_kind="project_definition", project_id=PINE)

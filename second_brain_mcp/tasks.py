@@ -275,6 +275,7 @@ def manage_task(vault, *, action, operation_id, basis, **fields):
                 sync(
                     db,
                     receipt,
+                    root=vault.root,
                     kind="task",
                     source_id=row["task_id"],
                     scope=scope,

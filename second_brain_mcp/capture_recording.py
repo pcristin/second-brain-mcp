@@ -4,7 +4,7 @@ No generated draft becomes a canonical assertion. Raw evidence stays untrusted;
 normal recall may expose it only through its attributed, non-verification channel.
 """
 from datetime import datetime, timezone
-from .reviews import project_line, review_items, review_id_for_entry
+from .reviews import project_line, review_blocks, review_heading_title, review_items, review_id_for_entry, review_project
 from .project_writes import check_locked
 from .triage_save_events import git_bytes, head_revision
 from .trust_policy import PROTECTED_TYPES
@@ -33,14 +33,17 @@ def _requested_review(vault, request, evidence, kind):
         inbox = vault.root / 'reviews/inbox.md'
         if inbox.exists():
             raw = inbox.read_bytes()
-            matching = [item for item in review_items(raw.decode(), default_status='unresolved')
-                        if item['title'] == title]
+            matching = [block for heading, block in review_blocks(raw.decode())
+                        if review_heading_title(heading) == title]
             if matching:
-                if len(matching) != 1 or matching[0]['context'].strip() != content.strip():
+                if len(matching) != 1 or review_project(matching[0]) != project_id:
+                    raise ValueError('capture review project changed')
+                items = review_items(matching[0], default_status='unresolved')
+                if len(items) != 1 or items[0]['context'].strip() != content.strip():
                     raise ValueError('capture review binding changed')
                 if git_bytes(vault.root, ['show', 'HEAD:reviews/inbox.md']) != raw:
                     raise ValueError('capture review is not committed')
-                item = matching[0]
+                item = items[0]
                 return {'status': 'pending' if item['status'] == 'unresolved' else item['status'],
                         'kind': kind, 'review_id': item['review_id'], 'path': 'reviews/inbox.md',
                         'replayed': True, 'commit': {'committed': True, 'rev': head_revision(vault.root)}}

@@ -76,6 +76,7 @@ def apply_operation(
     mutation_guard: Any | None = None,
     _lock_held: bool = False,
     _capture_plan=None,
+    _replay_only: bool = False,
 ) -> dict[str, Any]:
     root = Path(root).resolve()
     validate_operation_id(operation_id)
@@ -109,6 +110,9 @@ def apply_operation(
         existing = _existing_operation_result(root, operation_id, kind, changes, safe_meta)
         if existing is not None:
             return existing
+        if _replay_only:
+            # A manifest seen before taking the lock must still be present.
+            return _conflict(operation_id, [item.path for item in changes], "operation_commit_missing")
         try:
             prepared = prepare_changes(root, changes, operation_kind=kind,
                                        validated_capture_pages=_capture_plan.validated_pages if _capture_plan else None)

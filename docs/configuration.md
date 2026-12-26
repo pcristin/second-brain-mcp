@@ -280,7 +280,7 @@ and static clients keep their existing permissions.
   as `QA` can be used in both. Naming another registered project as the
   destination is rejected.
 - Updating, retracting, restoring or forgetting a note requires that it
-  belong exclusively to the approved project. An older page without
+  belong exclusively to the approved project. For a legacy page without
   `project_memberships_json` qualifies only if its scope identifies that
   project unambiguously and any standalone `project_id` agrees. Shared
   pages, project definitions, empty or malformed membership lists
@@ -288,10 +288,14 @@ and static clients keep their existing permissions.
   override ownership. Existing hash, protection and confirmation checks
   still apply.
 - Standalone tasks and personal records use the project's unique primary
-  scope. A task attached to a note follows that note's membership.
+  scope. A task attached to a note follows that note's membership. If
+  completing a task would change a linked record outside the approved
+  scope, neither change is saved.
 - Source ingestion, concept drafts and captures can request review. This
   includes automatic review of sensitive captures. `list_reviews` shows
-  only entries marked for the approved project, including raw results.
+  only entries belonging to the approved project, including raw results.
+  An older capture without a project label on its review must have a
+  verifiable original that identifies the project.
   When an owner promotes an entry, the new note keeps that project.
 - Project connections cannot register projects, administer the review
   queue, apply triage or gardening, consolidate pages, undo operations,

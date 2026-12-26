@@ -158,6 +158,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             sync(
                 db,
                 receipt,
+                root=vault.root,
                 kind="event",
                 source_id=item["record_id"],
                 scope=item["scope"],

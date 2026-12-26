@@ -124,7 +124,7 @@ class MemoryUpdateService:
         if new_path in paths:
             raise ValueError("replacement cannot supersede itself")
         progress = progress_fields(status, observed_at, additional_sources)
-        intent_sha256 = _update_intent_sha256(
+        intent = dict(
             progress=progress,
             operation_id=operation_id,
             previous_paths=paths,
@@ -136,6 +136,8 @@ class MemoryUpdateService:
             effective_at=effective,
             allow_cross_scope=allow_cross_scope,
         )
+        binding = project_writes.current()
+        intent_sha256 = _update_intent_sha256(**intent, approved_project_id=binding.project_id if binding else "")
         replay = _replay_existing_update(
             self.context.root,
             operation_id=operation_id,
@@ -145,6 +147,7 @@ class MemoryUpdateService:
             legacy_path=(Path(first_path).parent /
                          f"{effective[:10]}-{slugify(cleaned_title)}-{operation_id[:12]}.md").as_posix(),
             intent_sha256=intent_sha256,
+            legacy_intent_sha256=_update_intent_sha256(**intent) if binding else None,
             read_manifest=read_manifest,
             read_history_bytes=read_history_bytes,
             FileChange=FileChange,
@@ -267,6 +270,7 @@ class MemoryUpdateService:
                 "source_scopes": [item["scope"] for item in predecessors],
                 "effective_at": effective,
                 "allow_cross_scope": bool(allow_cross_scope),
+                "intent_version": 2,
                 "intent_sha256": intent_sha256,
             },
         )

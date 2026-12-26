@@ -34,6 +34,7 @@ def _update_intent_sha256(
     effective_at: str,
     allow_cross_scope: bool,
     progress: dict | None = None,
+    approved_project_id: str = "",
 ) -> str:
     intent = {
         "operation_id": operation_id,
@@ -46,9 +47,8 @@ def _update_intent_sha256(
         "effective_at": effective_at,
         "allow_cross_scope": allow_cross_scope,
     }
-    from .project_writes import current
-    if binding := current():
-        intent["approved_project_id"] = binding.project_id
+    if approved_project_id:
+        intent["approved_project_id"] = approved_project_id
     if progress:  # Existing operations must continue to replay with their original digest.
         intent["progress"] = progress
     encoded = json.dumps(intent, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -64,6 +64,7 @@ def _replay_existing_update(
     new_path: str,
     legacy_path: str,
     intent_sha256: str,
+    legacy_intent_sha256: str | None,
     read_manifest,
     read_history_bytes,
     FileChange,
@@ -80,7 +81,11 @@ def _replay_existing_update(
     if manifest.get("kind") != "update" or [item.get("path") for item in entries] != expected_paths:
         return _update_reuse_conflict(operation_id, expected_paths)
     metadata = manifest.get("metadata", {})
-    if metadata.get("intent_sha256") != intent_sha256:
+    # Old servers omitted the grant ID. Confirm the exact old request only
+    # against an unversioned manifest, never against a new unrestricted write.
+    legacy = (legacy_intent_sha256 is not None and "intent_version" not in metadata
+              and metadata.get("intent_sha256") == legacy_intent_sha256)
+    if metadata.get("intent_sha256") != intent_sha256 and not legacy:
         return _update_reuse_conflict(operation_id, expected_paths)
     for path in previous_paths:
         entry = next(item for item in entries if item.get("path") == path)
@@ -108,6 +113,7 @@ def _replay_existing_update(
         kind="update",
         changes=changes,
         metadata=metadata,
+        _replay_only=True,
     )
     return {**result, "path": new_path, "previous_paths": previous_paths}
 

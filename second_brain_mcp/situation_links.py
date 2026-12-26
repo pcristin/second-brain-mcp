@@ -55,10 +55,12 @@ def _original(db, current):
     return max((r for r in rows if r["action"] != "sync"), key=lambda r: r["version"])
 
 
-def sync(db, receipt, *, kind, source_id, scope, version, completed, detach=False):
+def sync(db, receipt, *, root, kind, source_id, scope, version, completed, detach=False):
     from .record_writes import append_revision
+    from .project_writes import check_linked_record
 
     changed = []
+    checked_scopes = set()
     # Materialize first. The loop appends new rows in the same table.
     for row in list(events(db, kinds=("situation",), scope=scope)):
         link = row.get("tracks", {})
@@ -70,6 +72,10 @@ def sync(db, receipt, *, kind, source_id, scope, version, completed, detach=Fals
             or row["date"] > day()
         ):
             continue
+        # A denial rolls back the originating change and all dependent revisions.
+        if row["scope"] not in checked_scopes:
+            check_linked_record(root, row["scope"])
+            checked_scopes.add(row["scope"])
         new = dict(row)
         if completed and not detach:
             for key in ("blocker", "waiting_for", "next_step"):
