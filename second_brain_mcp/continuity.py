@@ -23,6 +23,7 @@ from .project_briefing import explicit_wiki_links
 from .project_catalog import (
     load_project_catalog,
     page_memberships,
+    registered_project_paths,
     resolve_project_identity,
 )
 
@@ -47,9 +48,12 @@ def _sections(groups, limit, offset, partial):
     )
 
 
-def _scope_items(notes, db, scope, today=None):
+def _scope_items(notes, db, scope, today=None, *, project_notes=None):
     for item in task_items(notes, task_store.latest(db)):
-        if (not scope or item["scope"] == scope) and item["status"] != "suggested":
+        matches = not scope or item["scope"] == scope
+        if project_notes is not None and "read_page" in item:
+            matches = project_notes.get(item["read_page"]["path"], matches)
+        if matches and item["status"] != "suggested":
             item["timing"] = timing(item["due"], today)
             yield item
 
@@ -161,6 +165,7 @@ def _resolve(root, documents, project, scope):
             return "ambiguous", scope, None
         if registered := found["project"]:
             domain = registered["scope"]
+            registered = dict(registered, member_paths=registered_project_paths(registered, catalog, documents))
             return "resolved", domain if domain not in ("", "global") else registered["name"], registered
     exact = [d for d in definitions if d["path"] == project]
     names = [d for d in definitions if normalized(d["title"]) == normalized(project)]
@@ -183,20 +188,21 @@ def _resolve(root, documents, project, scope):
 
 def _association(doc, selected, domain, names, links, scoped):
     meta = doc["metadata"]
-    ids = {p["project_id"] for p in page_memberships(meta)}
-    if meta.get("project_id"):
-        ids.add(meta["project_id"])
-    if ids and selected.get("project_id") and selected["project_id"] not in ids:
-        return ""
-    if doc["scope"] == domain and domain != "global":
+    has_owner = meta.get("project_id") or page_memberships(meta)
+    if "member_paths" in selected:
+        if doc["path"] in selected["member_paths"]:
+            return "scope" if doc["scope"] == domain else "linked"
+        if has_owner:
+            return ""
+    elif doc["scope"] == domain and domain != "global":
         return "scope"
     if scoped or doc["scope"] != "global":
         return ""
-    if selected.get("project_id") in ids or doc["path"] in links:
+    if doc["path"] in links:
         return "linked"
     if selected and selected["path"] in explicit_wiki_links(doc["text"]):
         return "linked"
-    if not ids and any(
+    if not has_owner and any(
         len(n) >= 3 and re.match(re.escape(n) + r"(?!\w)", doc["title"], re.IGNORECASE) for n in names
     ):
         return "title"
@@ -414,13 +420,17 @@ def project_catchup(vault, *, project, scope="", topic="", since="", history=Fal
                 notice="Specify an unambiguous project, matching scope or project path.",
             )
         _notes(documents, groups, selected or {}, domain, bool(scope), since, topic.casefold(), history)
+        # Only eligible evidence pages can extend task selection beyond the domain.
+        project_notes = None
+        if selected and "member_paths" in selected:
+            project_notes = {path: path in selected["member_paths"] for path in documents}
         with task_store.connection(vault.root) as db:
             _records(db, groups, domain, since, topic.casefold(), history)
             pr = PR_TOPIC.fullmatch(topic)
             groups["open_tasks"] = sorted(
                 (
                     i
-                    for i in _scope_items(notes, db, domain)
+                    for i in _scope_items(notes, db, domain, project_notes=project_notes)
                     if i["status"] == "open"
                     and (not pr or primary_pr(i["text"] + " " + i["list_name"]) == pr[1])
                 ),

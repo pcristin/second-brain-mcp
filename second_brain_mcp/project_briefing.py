@@ -114,23 +114,6 @@ def project_scope_is_unique(selected, definitions):
     return bool(scope) and sum(item.get('scope') == scope for item in definitions) == 1
 
 
-def _registered_scope_project(scope, catalog):
-    """A legacy scope must identify one project across aliases and exact scopes."""
-    from .project_catalog import resolve_project_identity
-    if not scope:
-        return None
-    resolution = resolve_project_identity(scope, catalog)
-    candidates = ([resolution['project']] if resolution['project'] else resolution['candidates'])
-    candidates = {item['path']: item for item in candidates}
-    candidates.update((item['path'], item) for item in catalog['projects'] if item.get('scope') == scope)
-    if len(candidates) != 1:
-        return None
-    project = next(iter(candidates.values()))
-    if sum(item['project_id'] == project['project_id'] for item in catalog['projects']) != 1:
-        return None
-    return project
-
-
 def briefing_document_paths(
     selected: dict[str, Any],
     definitions: list[dict[str, Any]],
@@ -154,24 +137,15 @@ def briefing_document_paths(
     registered = metadata.get('entity_kind') == 'project_definition'
     if registered:
         import json
-        from .project_catalog import page_memberships
-        pid = metadata.get('project_id', '')
+        from .project_catalog import registered_project_paths
         try:
             include_paths.update(p for p in json.loads(metadata.get('definition_paths_json', '[]')) if p in by_path)
         except (ValueError, TypeError):
             warnings.append('invalid_project_references')
-        include_paths.update(str(d['path']) for d in documents if any(m['project_id'] == pid for m in page_memberships(d.get('metadata', {}))))
+        include_paths.update(registered_project_paths(metadata, catalog or {"projects": []}, by_path))
+    # Explicit links and definition references remain independent evidence edges.
     include_paths.update(target for target in linked if target in by_path)
-    if registered and catalog is not None:
-        for item in documents:
-            # Canonical membership overrides legacy scope inference. Explicit links
-            # and definition references above remain independent evidence edges.
-            if page_memberships(item.get('metadata', {})):
-                continue
-            owner = _registered_scope_project(str(item.get('scope', '')), catalog)
-            if owner and owner['project_id'] == pid:
-                include_paths.add(str(item['path']))
-    elif scope_is_unique:
+    if scope_is_unique and (not registered or catalog is None):
         include_paths.update(
             str(item["path"])
             for item in documents

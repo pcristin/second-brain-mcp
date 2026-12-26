@@ -10,6 +10,7 @@ from typing import Any
 from .temporal_claim_cache import TEMPORAL_CLAIMS
 from .frontmatter import parse_frontmatter, strip_frontmatter
 from .recall_request import RecallRequest
+from .pr_identity import restrict_selection
 from .temporal_selection import (
     MAX_TEMPORAL_CHAIN_NODES,
     TRUSTED_SUPERSESSION_ZONES,
@@ -29,6 +30,8 @@ def prepare_temporal_candidates(
 ) -> dict[str, Any]:
     metadata_by_path: dict[str, dict[str, Any]] = {}
     unique_paths = list(dict.fromkeys(path for path in paths if path))
+    if request.project_paths is not None:
+        unique_paths = [path for path in unique_paths if path in request.project_paths]
     filtered = TaxonomyFilter.parse(request.category, request.tags, request.tag_match).active
     trusted, reverse_successors = (
         temporal_filter_paths(context, check_all_paths=filtered) if unique_paths else (set(), {})
@@ -120,6 +123,11 @@ def prepare_temporal_candidates(
         warnings.append("supersession_traversal_limit:64")
     warnings.extend(selected["warnings"])
     selected["warnings"] = list(dict.fromkeys(warnings))
+    if request.project_paths is not None:
+        # An outside successor can retire an old member without becoming an in-project hit.
+        for key in ("current", "historical"):
+            selected[key] = [item for item in selected[key] if item["path"] in request.project_paths]
+        restrict_selection(selected, request.project_paths)
     return {
         "selection": selected,
         "metadata_by_path": metadata_by_path,

@@ -29,9 +29,10 @@ class LocalRecallService:
             elif request.refresh_index and not self.context.ensure_fresh():
                 self.context.rebuild_index()
 
-        allowed = None
-        if (allowed_types or selected.active or request.scope) and self.context.eligible_paths:
-            allowed = self.context.eligible_paths(selected, page_types=allowed_types, scope=request.scope)
+        allowed = request.project_paths
+        if (allowed_types or selected.active or request.scope or allowed is not None) and self.context.eligible_paths:
+            eligible = self.context.eligible_paths(selected, page_types=allowed_types, scope=request.scope)
+            allowed = eligible if allowed is None else eligible.intersection(allowed)
         constraints = {"allowed_paths": allowed} if allowed is not None else {}
         with measure_local_recall_step("lexical"):
             lexical = []

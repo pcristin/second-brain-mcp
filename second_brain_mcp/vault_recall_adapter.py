@@ -94,13 +94,14 @@ def _recall_candidate_metadata(self, rel_path):
     return recall_candidate_metadata(self, rel_path)
 
 
-def _semantic_results_for_embedding(self, query_embedding, limit, *, query, refresh_index=True, category=None, tags=None, tag_match="and", page_types=(), scope=None):
+def _semantic_results_for_embedding(self, query_embedding, limit, *, query, refresh_index=True, category=None, tags=None, tag_match="and", page_types=(), scope=None, project_paths=None):
     from .vault_recall_adapter import semantic_recall_service
     from .taxonomy_filters import TaxonomyFilter
     from .filter_snapshot import FilteredWikiSnapshot
     selected = TaxonomyFilter.parse(category, tags, tag_match)
     snapshot = None
-    if selected.active or ((scope or page_types) and not refresh_index):
-        snapshot = FilteredWikiSnapshot.capture(self.verification, selected, page_types=page_types, scope=scope)
+    if selected.active or project_paths is not None or ((scope or page_types) and not refresh_index):
+        snapshot = FilteredWikiSnapshot.capture(self.verification, selected, page_types=page_types,
+                                                scope=scope, project_paths=project_paths)
     return semantic_recall_service(self).search(query_embedding, limit, query=query, refresh_index=refresh_index,
         page_types=page_types if refresh_index else (), scope=scope if refresh_index else None, snapshot=snapshot)

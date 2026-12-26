@@ -42,17 +42,19 @@ class ToolHandler:
 
 def _all_handlers(vault: Any) -> list[ToolHandler]:
     def recall(arguments):
-        view = {}
+        options = {}
+        if "project" in arguments:
+            options["project"] = arguments["project"]
         if local_discovery.directory() and arguments.get("mode", "fast") == "fast":
-            view["agent_view"] = "compact" if arguments.get("compact") else "full"
+            options["agent_view"] = "compact" if arguments.get("compact") else "full"
         result = vault.recall_context(
             query=arguments["query"], page_types=arguments.get("page_types"),
             limit=arguments.get("limit", 10), include_recent=arguments.get("include_recent", True),
             mode=arguments.get("mode", "fast"), scope=arguments.get("scope"),
-            as_of=arguments.get("as_of"), **filter_arguments(arguments), **view,
+            as_of=arguments.get("as_of"), **filter_arguments(arguments), **options,
         )
         view = compact_recall(result) if arguments.get("compact") else result
-        return with_personal_context(vault,arguments,view)
+        return view if "project" in arguments else with_personal_context(vault,arguments,view)
 
     return [
         ToolHandler('get_memory_catalog', lambda arguments: get_memory_catalog(**arguments)),

@@ -135,6 +135,60 @@ def page_memberships(metadata: dict) -> list[dict]:
         return []
 
 
+def _registered_scope_project(scope, catalog):
+    """A legacy scope must identify one project across aliases and exact scopes."""
+    if not scope or scope == "global":
+        return None
+    resolution = resolve_project_identity(scope, catalog)
+    candidates = ([resolution['project']] if resolution['project'] else resolution['candidates'])
+    candidates = {item['path']: item for item in candidates}
+    candidates.update((item['path'], item) for item in catalog['projects'] if item.get('scope') == scope)
+    if len(candidates) != 1:
+        return None
+    project = next(iter(candidates.values()))
+    if sum(item['project_id'] == project['project_id'] for item in catalog['projects']) != 1:
+        return None
+    return project
+
+
+def registered_project_paths(project: dict, catalog: dict, documents: dict) -> frozenset[str]:
+    """Resolve parent identity independently of local labels on each page."""
+    pid = project.get("project_id")
+    if not pid:
+        return frozenset()
+    legacy = {}
+    paths = set()
+    for path, record in documents.items():
+        meta = record.get("metadata", {})
+        ids = {p["project_id"] for p in page_memberships(meta)}
+        if meta.get("project_id"):
+            ids.add(meta["project_id"])
+        if ids:
+            if pid in ids:
+                paths.add(path)
+            continue
+        scope = meta.get("scope", record.get("scope", ""))
+        if scope not in legacy:
+            owner = _registered_scope_project(scope, catalog)
+            legacy[scope] = owner is not None and owner["project_id"] == pid
+        if legacy[scope]:
+            paths.add(path)
+    return frozenset(paths)
+
+
+def resolve_recall_project(root: Path, identity: str) -> tuple[str, frozenset[str]]:
+    from .triage_snapshot import wiki_metadata
+
+    if not isinstance(identity, str) or not identity.strip():
+        raise ValueError("project must identify one registered project")
+    snapshot = wiki_metadata(root)
+    catalog = load_project_catalog(root, snapshot=snapshot)
+    project = resolve_project_identity(identity, catalog)["project"]
+    if not project:
+        raise ValueError("project must identify one registered project")
+    return project["project_id"], registered_project_paths(project, catalog, snapshot)
+
+
 def paginate_projects(catalog: dict, query: str, limit: int, cursor: str) -> dict:
     if not isinstance(query,str) or len(query)>200 or isinstance(limit,bool) or not isinstance(limit,int) or not 1<=limit<=100:
         raise ValueError('invalid_project_query')
