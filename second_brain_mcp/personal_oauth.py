@@ -20,6 +20,7 @@ ACCESS_TTL = 3600
 REFRESH_TTL = 90 * 86400
 PAIR_TTL = 600
 CODE_TTL = 120
+CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 REVOCATION_REQUEST = ContextVar("oauth_revocation_request", default=False)
 
 
@@ -28,6 +29,8 @@ def digest(value):
 
 
 def allowed_redirect(value):
+    if str(value) == CLAUDE_CALLBACK:
+        return True
     url = urlsplit(str(value))
     return (url.scheme == "https" and url.netloc == "chatgpt.com"
             and not url.query and not url.fragment
@@ -67,11 +70,15 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
         return db.execute("SELECT open_until>? FROM enrollment WHERE id=1", (time.time(),)).fetchone()[0]
 
     async def register_client(self, client_info):
-        if (not client_info.client_id or not client_info.redirect_uris
-                or not all(allowed_redirect(uri) for uri in client_info.redirect_uris)):
-            raise RegistrationError("invalid_redirect_uri", "Only ChatGPT callbacks are allowed")
-        if client_info.token_endpoint_auth_method != "client_secret_post":
-            raise RegistrationError("invalid_client_metadata", "A confidential OAuth client is required")
+        redirects = {str(uri) for uri in client_info.redirect_uris or ()}
+        if (not client_info.client_id or not redirects or not all(map(allowed_redirect, redirects))
+                or (CLAUDE_CALLBACK in redirects and len(redirects) != 1)):
+            raise RegistrationError("invalid_redirect_uri", "Use only ChatGPT callbacks or the Claude callback")
+        # Claude can register as a public client. Never extend this to ChatGPT
+        # or rely on the client name supplied in the registration request.
+        method = client_info.token_endpoint_auth_method
+        if method != "client_secret_post" and not (method == "none" and redirects == {CLAUDE_CALLBACK}):
+            raise RegistrationError("invalid_client_metadata", "Unsupported client authentication for this callback")
         if set((client_info.scope or "mcp").split()) != {"mcp"}:
             raise RegistrationError("invalid_client_metadata", "Only the mcp scope is available")
         with self.store.transaction() as db:
