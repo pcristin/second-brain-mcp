@@ -5,9 +5,39 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from uuid import UUID
 
 
 PROVENANCE_PREFIX = "- Provenance JSON:"
+_HEADINGS = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+
+
+def project_line(project_id: str) -> str:
+    return f"- Project ID: {project_id}\n" if project_id else ""
+
+
+def review_project(block: str) -> str:
+    """Only the structural field before the indented context assigns a parent."""
+    header, _, context = block.partition("\n- Context:")
+    if re.search(r"^- Project ID:", context, re.MULTILINE):
+        raise ValueError("misplaced review project")
+    fields = re.findall(r"^- Project ID:(.*)$", header, re.MULTILINE)
+    if not fields:
+        return ""
+    if len(fields) != 1 or fields[0] != " " + str(UUID(fields[0].strip())):
+        raise ValueError("invalid review project")
+    return fields[0].strip()
+
+
+def review_blocks(text: str):
+    matches = list(_HEADINGS.finditer(text))
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        yield match.group(1).strip(), text[match.start():end]
+
+
+def is_capture_request(title, block):
+    return bool(re.fullmatch(r"Captured input review [a-f0-9]{64}", title) and "\n- Context:" in block)
 
 
 def review_id_for_heading(heading: str) -> str:
@@ -91,12 +121,8 @@ def review_provenance(block: str) -> dict:
 
 def review_items(text: str, *, default_status: str) -> list[dict]:
     """Parse review blocks while preserving the raw Markdown response."""
-    matches = list(re.finditer(r"^##\s+(.+)$", text, flags=re.MULTILINE))
     items = []
-    for index, match in enumerate(matches):
-        heading = match.group(1).strip()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        block = text[match.start() : end]
+    for heading, block in review_blocks(text):
         status = review_status(block)
         resolved_metadata = re.search(
             r"^-(?: Resolved by| Resolution| Memory):",

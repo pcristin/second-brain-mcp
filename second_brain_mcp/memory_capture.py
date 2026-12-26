@@ -122,6 +122,7 @@ class CaptureRequest:
     retention: str = ""
     lineage_parent: str = ""
     purpose: str = ""
+    approved_project_id: str = ""
 
 
 @dataclass(frozen=True)

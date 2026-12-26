@@ -20,7 +20,7 @@ import time
 from types import SimpleNamespace
 
 from .attributed_source_files import SourceFileReader
-from .capture_evidence import _page, _screen_strings
+from .capture_evidence import _page, _screen_strings, caller_provenance
 from .frontmatter import yaml_scalar
 from .source_connections import parse_raw_source
 from .trust_policy import PROTECTED_TYPES
@@ -64,8 +64,13 @@ def _payload(document, path, *, enforce_eligibility=True):
     original, context, provenance = value['input'], value['caller_context'], value['provenance']
     if set(original) != {'content','intent'} or not all(isinstance(v,str) for v in original.values()):
         raise ValueError('invalid_original')
-    if not original['content'].strip() or not CONTEXT_KEYS <= set(context) or set(context)-CONTEXT_KEYS-{'purpose'}:
+    if not original['content'].strip() or not CONTEXT_KEYS <= set(context) or set(context)-CONTEXT_KEYS-{'purpose','approved_project_id'}:
         raise ValueError('invalid_context')
+    if "approved_project_id" in context:
+        import uuid
+        pid = context["approved_project_id"]
+        if not isinstance(pid, str) or str(uuid.UUID(pid)) != pid:
+            raise ValueError("invalid_context")
     if any(not isinstance(v,str) for k,v in context.items() if k not in {'page_type','status'}):
         raise ValueError('invalid_context')
     if any(context[k] is not None and not isinstance(context[k],str) for k in ('page_type','status')):
@@ -286,7 +291,7 @@ def attributed_capture_context(root: Path, query: str, *, limit=10, scope=None, 
                     'payload_sha256':document.content_sha256, 'original_excerpt':excerpt,
                     'excerpt_start':start, 'excerpt_end':start+len(excerpt),
                     'original_characters':len(content), 'excerpt_complete':len(excerpt)==len(content),
-                    'provenance':value['caller_context'], 'source_references':value['provenance'],
+                    'provenance':caller_provenance(value), 'source_references':value['provenance'],
                     'first_retained_at':document.metadata['first_retained_at'],
                     'categories':taxonomy.get('categories',[]), 'tags':taxonomy.get('tags',[]),
                     'rank_signals':(['lexical'] if matching else [])+(['taxonomy'] if taxonomy_score else []),

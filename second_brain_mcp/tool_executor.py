@@ -11,6 +11,7 @@ from typing import Any
 
 from .metrics import record_metric
 from .client_project import SCOPED_READS, WIKI_TOOLS, apply_default
+from .project_writes import authorize
 from .security_audit import REQUEST_CONTEXT, append_security_event
 from .recall_diagnostics import capture_recall_diagnostics, current_recall_diagnostic_trace
 from .release_identity import current_release_id
@@ -223,7 +224,8 @@ class ToolExecutor:
             failure_stage = "handler"
             if default_project:
                 arguments = apply_default(self.vault, name, arguments, default_project)
-            result = normalize_tool_result(name, handler.invoke(arguments))
+            with authorize(self.vault, handler, arguments, default_project) as arguments:
+                result = normalize_tool_result(name, handler.invoke(arguments))
             failure_stage = "output_validation"
             try:
                 validate_schema(result, self.tool_schemas[name]["outputSchema"])

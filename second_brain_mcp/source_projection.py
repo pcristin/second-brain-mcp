@@ -31,6 +31,7 @@ def write_source_projection(
     source_type: str,
     notes: str,
     provenance: dict[str, str] | None = None,
+    project_metadata: dict[str, str] | None = None,
     preferred_slug: str | None = None,
     projection_date: str | None = None,
 ) -> dict[str, Any]:
@@ -68,6 +69,7 @@ def write_source_projection(
             privacy=privacy,
             source_type=source_type,
             content_hash=content_hash,
+            project_metadata=project_metadata,
             today=today,
         ),
         encoding="utf-8",
@@ -91,7 +93,7 @@ def write_source_projection(
         source_type=source_type,
         content_hash=content_hash,
         notes=notes,
-        provenance=provenance or {},
+        provenance={**(provenance or {}), **(project_metadata or {})},
         today=today,
     )
     return {
@@ -172,7 +174,9 @@ def _raw_markdown(
     source_type: str,
     content_hash: str,
     today: str,
+    project_metadata: dict[str, str] | None = None,
 ) -> str:
+    project_text = "".join(f"{k}: {vault._yaml_scalar(v)}\n" for k, v in (project_metadata or {}).items())
     return (
         "---\n"
         f"title: {vault._yaml_scalar(title)}\n"
@@ -184,6 +188,7 @@ def _raw_markdown(
         f"source_uri: {vault._yaml_scalar(source_uri)}\n"
         f"source_path: {vault._yaml_scalar(source_path)}\n"
         f"content_hash: {vault._yaml_scalar(content_hash)}\n"
+        f"{project_text}"
         "---\n\n"
         f"# {title}\n\n"
         f"{content.rstrip()}\n"

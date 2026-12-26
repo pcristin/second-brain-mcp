@@ -1,6 +1,7 @@
 """Serialize private changes and their dependent situation transitions in a single transaction."""
 
 import json
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from . import task_store
@@ -25,6 +26,7 @@ from .personal_records import (
     events,
 )
 from .schema_validation import validate_schema
+from .project_writes import check_locked, check_stored_scope
 
 
 def _receipt(db, record, replayed):
@@ -60,16 +62,20 @@ def _receipt(db, record, replayed):
     return receipt
 
 
+@contextmanager
+def _record_transaction(vault):
+    with vault._wiki_source_read_lock(), vault._mutation_lock():
+        check_locked(vault.root)
+        with task_store.connection(vault.root, write=True) as db:
+            yield db
+
+
 def manage_record(vault, *, operation_id, action, **fields):
     vault._require_write()
     check_text([operation_id, fields])
     op = task_store.digest("personal", operation_id)
     request = task_store.digest(action, fields)
-    with (
-        vault._wiki_source_read_lock(),
-        vault._mutation_lock(),
-        task_store.connection(vault.root, write=True) as db,
-    ):
+    with _record_transaction(vault) as db:
         db.execute(TABLE)
         db.execute(
             "CREATE INDEX IF NOT EXISTS personal_kind ON personal_events(kind,scope,effective_date)"
@@ -80,6 +86,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             if old["request_digest"] != request:
                 raise ValueError(CONFLICT)
             row = decode(old)
+            check_stored_scope(row["scope"])
             receipt = _receipt(db, row, True)
             if row["kind"] == "event":
                 from .situation_links import replay
@@ -110,6 +117,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             item = next(events(db, record_id=record_id), None)
             if not item or item["version"] != version:
                 raise ValueError(STALE)
+            check_stored_scope(item["scope"])
             for k in ("kind", "scope"):
                 if fields.pop(k, item[k]) != item[k]:
                     raise ValueError(STALE)
@@ -152,6 +160,7 @@ def manage_record(vault, *, operation_id, action, **fields):
             sync(
                 db,
                 receipt,
+                root=vault.root,
                 kind="event",
                 source_id=item["record_id"],
                 scope=item["scope"],

@@ -13,7 +13,8 @@ import hashlib
 from pathlib import Path
 from typing import Any, Callable, ContextManager
 
-from .frontmatter import parse_frontmatter
+from .frontmatter import parse_frontmatter, yaml_scalar
+from . import project_writes
 from .memory_commit import SaveEventContext
 from .memory_paths import infer_page_type, slugify
 from .memory_update_render import (
@@ -123,7 +124,7 @@ class MemoryUpdateService:
         if new_path in paths:
             raise ValueError("replacement cannot supersede itself")
         progress = progress_fields(status, observed_at, additional_sources)
-        intent_sha256 = _update_intent_sha256(
+        intent = dict(
             progress=progress,
             operation_id=operation_id,
             previous_paths=paths,
@@ -135,6 +136,8 @@ class MemoryUpdateService:
             effective_at=effective,
             allow_cross_scope=allow_cross_scope,
         )
+        binding = project_writes.current()
+        intent_sha256 = _update_intent_sha256(**intent, approved_project_id=binding.project_id if binding else "")
         replay = _replay_existing_update(
             self.context.root,
             operation_id=operation_id,
@@ -144,6 +147,7 @@ class MemoryUpdateService:
             legacy_path=(Path(first_path).parent /
                          f"{effective[:10]}-{slugify(cleaned_title)}-{operation_id[:12]}.md").as_posix(),
             intent_sha256=intent_sha256,
+            legacy_intent_sha256=_update_intent_sha256(**intent) if binding else None,
             read_manifest=read_manifest,
             read_history_bytes=read_history_bytes,
             FileChange=FileChange,
@@ -221,6 +225,10 @@ class MemoryUpdateService:
             raise ValueError("predecessor metadata differs; update separately without merging attribution")
         if progress:
             inherited = apply_progress(predecessors, cleaned_scope, progress)
+        if binding := project_writes.current():
+            inherited = dict(inherited)
+            key = "project_memberships_json"
+            inherited.setdefault(key, f"{key}: {yaml_scalar(project_writes.membership_json(binding.project_id))}")
         ends = [item["old_end"] for item in predecessors if item["old_end"] is not None]
         successor_end = normalize_temporal_timestamp(min(ends), field="valid_until") if ends else ""
         today = datetime.now(timezone.utc).date().isoformat()
@@ -262,6 +270,7 @@ class MemoryUpdateService:
                 "source_scopes": [item["scope"] for item in predecessors],
                 "effective_at": effective,
                 "allow_cross_scope": bool(allow_cross_scope),
+                "intent_version": 2,
                 "intent_sha256": intent_sha256,
             },
         )

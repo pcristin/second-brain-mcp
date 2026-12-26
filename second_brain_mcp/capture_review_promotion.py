@@ -9,12 +9,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from uuid import UUID
 
 from .capture_evidence import CONTEXT_FIELDS, _page, payload
 from .capture_service import _validate_request
 from .frontmatter import yaml_scalar
 from .memory_capture import CaptureRequest
-from .reviews import review_items
+from .reviews import review_items, review_project
 from .source_connections import parse_raw_source
 
 
@@ -30,6 +31,15 @@ def capture_promotion_provenance(root: Path, block: str, *, content: str,
         return None
     if not isinstance(content, str) or not content.strip():
         raise ValueError('explicit approved content is required to promote a captured input')
+    return _checked_provenance(root, block, privacy)
+
+
+def capture_review_project(root, block):
+    """Older requests have the parent only in the hash-bound original."""
+    return _checked_provenance(root, block, "sensitive").get("approved_project_id", "")
+
+
+def _checked_provenance(root, block, privacy):
     try:
         return _bound_provenance(root, block, privacy)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
@@ -72,7 +82,16 @@ def _bound_provenance(root, block, privacy):
     if not isinstance(value, dict) or set(value) != {'schema', 'input', 'caller_context', 'provenance', 'interpretation'}:
         raise ValueError('invalid payload schema')
     context, original, refs = value['caller_context'], value['input'], value['provenance']
-    if (not isinstance(context, dict) or set(context) != set(CONTEXT_FIELDS) | {'purpose'}
+    if not isinstance(context, dict):
+        raise ValueError('invalid capture context')
+    marker = review_project(block)
+    project_id = context.get('approved_project_id', '')
+    expected_fields = set(CONTEXT_FIELDS) | {'purpose'}
+    if project_id:
+        if not isinstance(project_id, str) or str(UUID(project_id)) != project_id:
+            raise ValueError('invalid capture project')
+        expected_fields.add('approved_project_id')
+    if (set(context) != expected_fields or (marker and marker != project_id)
             or not isinstance(original, dict) or set(original) != {'content', 'intent'}
             or not isinstance(refs, dict) or set(refs) != {'paths', 'uris'}
             or any(not isinstance(v, list) or any(not isinstance(s, str) for s in v) for v in refs.values())

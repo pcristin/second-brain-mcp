@@ -5,8 +5,26 @@ from dataclasses import dataclass
 from typing import Any
 from .review_context import ReviewReadContext
 import re
-from . import reviews
+from . import project_writes, reviews
 from .review_pagination import fingerprint_review_queue, paginate_reviews
+
+
+def _project_blocks(root, raw: bytes, project_id: str) -> bytes:
+    """Filter before pagination, including raw output and archives."""
+    from .capture_review_promotion import capture_review_project
+    selected = []
+    for heading, block in reviews.review_blocks(raw.decode("utf-8")):
+        try:
+            owner = reviews.review_project(block)
+            if owner and owner != project_id:
+                continue
+            if reviews.is_capture_request(reviews.review_heading_title(heading), block):
+                owner = capture_review_project(root, block)
+            if owner == project_id:
+                selected.append(block)
+        except ValueError:
+            continue
+    return "".join(selected).encode("utf-8")
 
 
 @dataclass(frozen=True)
@@ -34,12 +52,19 @@ class ReviewReader:
         # Match canonical writers' lock order while taking a coherent queue snapshot.
         with self.context.read_snapshot():
             with self.context.mutation():
+                binding = project_writes.check_locked(self.context.root)
                 inbox_path = self.context.safe_path("reviews/inbox.md", must_exist=False)
                 resolved_path = self.context.safe_path("reviews/resolved.md", must_exist=False)
                 inbox_bytes = inbox_path.read_bytes() if inbox_path.exists() else b""
                 resolved_bytes = resolved_path.read_bytes() if resolved_path.exists() else b""
                 from .review_archive import read_archives
                 archived_bytes = read_archives(self.context.root)
+            if binding:
+                filters["project_id"] = binding.project_id
+                inbox_bytes, resolved_bytes, archived_bytes = (
+                    _project_blocks(self.context.root, raw, binding.project_id)
+                    for raw in (inbox_bytes, resolved_bytes, archived_bytes)
+                )
         inbox = inbox_bytes.decode("utf-8")
         resolved = resolved_bytes.decode("utf-8")
         items = []

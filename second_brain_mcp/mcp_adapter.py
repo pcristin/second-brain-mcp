@@ -14,6 +14,7 @@ from mcp.shared.exceptions import MCPError
 from .tool_catalog import tool_definitions
 from .catalog_discovery import CATALOG_GUIDANCE
 from .client_project import request_project
+from .project_writes import available
 from .task_policy import NOTE_GUIDANCE, SAVE_GUIDANCE, TASK_GUIDANCE
 from .personal_contracts import GUIDANCE
 from .security_audit import REQUEST_CONTEXT, tool_request_fields
@@ -23,6 +24,8 @@ from .vault import SERVER_NAME, SERVER_VERSION, Vault
 
 SERVER_INSTRUCTIONS = (
     f"{SAVE_GUIDANCE}"
+    "On project-bound connections, writes follow the approved project. Local labels may vary. "
+    "A read filter cannot change write permission. If project_write_denied is returned, report the restriction. "
     "For everyday questions and plans start with recall_context in fast mode. Preserve the user's original "
     "topic wording and language, including Russian endings. Omit secrets. Check personal_context for relevant "
     "reminders even on a wiki miss or when tasks are also relevant. For any reworded search or translation "
@@ -94,6 +97,7 @@ def create_sdk_server(
     """Expose the existing catalog and executor through the official SDK."""
     executor = ToolExecutor(vault)
     tools = [mcp_types.Tool.model_validate(item) for item in executor.tool_schemas.values()]
+    project_tools = [tool for tool in tools if available(executor.tool_registry[tool.name])]
     limiter = asyncio.Semaphore(max_concurrency)
 
     async def on_list_tools(
@@ -104,7 +108,7 @@ def create_sdk_server(
         request = getattr(_ctx, "request", None)
         if request is not None and "second_brain_audit" in request.scope:
             request.scope["second_brain_audit"].update(fields)
-        return mcp_types.ListToolsResult(tools=tools)
+        return mcp_types.ListToolsResult(tools=project_tools if request_project(request) else tools)
 
     async def on_call_tool(
         _ctx: object,

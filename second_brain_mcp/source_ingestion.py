@@ -43,6 +43,11 @@ class SourceIngestionService:
         if source_uri:
             source_uri = self.context.clean_sources([source_uri])[0]
         with self.context.canonical_mutation():
+            from .project_writes import check_locked, membership_json
+            binding = check_locked(self.context.root)
+            project_metadata = {}
+            if binding:
+                project_metadata = {"scope": binding.scope, "project_memberships_json": membership_json(binding.project_id)}
             slug = self.context.slugify(title)
             today = datetime.now(timezone.utc).date().isoformat()
             raw_dir = self.context.root / "raw" / ("inbox" if privacy == "sensitive" else "sources")
@@ -70,6 +75,7 @@ class SourceIngestionService:
                     privacy=privacy,
                     source_type=source_type,
                     notes=notes,
+                    project_metadata=project_metadata,
                     projection_date=today,
                 )
                 review_content = (

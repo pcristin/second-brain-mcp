@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 from .memory_lifecycle import MemoryLifecycle
+from .project_writes import check_locked
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class LifecycleService:
     def retract_memory(self, path: str, *, reason: str) -> dict[str, Any]:
         self.context.require_write()
         with self.context.canonical_mutation():
+            check_locked(self.context.root)
             result = self.context.lifecycle().retract(path, reason=reason)
             result["commit"] = self.context.commit(
                 result["changed_paths"],
@@ -43,6 +45,7 @@ class LifecycleService:
     def restore_memory(self, path: str, *, reason: str) -> dict[str, Any]:
         self.context.require_write()
         with self.context.canonical_mutation():
+            check_locked(self.context.root)
             result = self.context.lifecycle().restore(path, reason=reason)
             result["commit"] = self.context.commit(
                 result["changed_paths"],
@@ -62,6 +65,7 @@ class LifecycleService:
         self.context.require_write()
         metadata = self.context.page_metadata(path)
         with self.context.canonical_mutation():
+            check_locked(self.context.root)
             result = self.context.lifecycle().forget(
                 path,
                 reason=reason,

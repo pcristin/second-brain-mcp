@@ -7,7 +7,7 @@ from typing import Any
 from .review_context import ReviewContext
 from datetime import datetime, timezone
 from pathlib import Path
-from . import reviews
+from . import project_writes, reviews
 from .memory_capture import PAGE_TYPES
 from .capture_service import PRIVACY_LEVELS
 from .file_rollback import snapshot_files, rollback_files
@@ -15,11 +15,21 @@ from .triage_save_events import with_classification
 from .gardening_renderers import render_review_status_transition
 
 
+def _resolve_block(section, project_id):
+    # Repair a missing legacy marker only as part of the owner's normal commit.
+    if project_id and not reviews.review_project(section):
+        line = reviews.project_line(project_id)
+        section = section.replace("\n- Status:", f"\n{line}- Status:", 1)
+    return render_review_status_transition(section)
+
+
 @dataclass(frozen=True)
 class ReviewService:
     context: ReviewContext
 
     def append_entry(self, title: str, content: str, privacy: str) -> dict[str, str]:
+        binding = project_writes.check_locked(self.context.root)
+        project = reviews.project_line(binding.project_id if binding else "")
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         heading = f"[{now}] {title}"
         review_id = reviews.review_id_for_entry(heading, content, privacy)
@@ -36,6 +46,7 @@ class ReviewService:
                 "\n"
                 f"## {heading}\n\n"
                 f"- Review ID: {review_id}\n"
+                f"{project}"
                 "- Status: unresolved\n"
                 f"- Privacy: {privacy}\n"
                 f"- Context: {context}\n"
@@ -81,6 +92,15 @@ class ReviewService:
             # Keep the full decision with the original access label. Avoid copying
             # sensitive titles and reasons into log entries, history and commit names.
             item = reviews.review_items(block["text"], default_status="unresolved")[0]
+            project_id = reviews.review_project(block["text"])
+            if reviews.is_capture_request(item["title"], block["text"]):
+                from .capture_review_promotion import capture_review_project
+                try:
+                    project_id = capture_review_project(self.context.root, block["text"])
+                except ValueError:
+                    # Owners may close orphaned reviews without publishing a
+                    # project-specific resolution or promoting unverified data.
+                    project_id = ""
             private = item["privacy"] == "sensitive"
             label = f"Sensitive review {block['review_id']}" if private else title
             summary = "See original sensitive review." if private else resolution
@@ -96,7 +116,7 @@ class ReviewService:
                 before = inbox_text[: block["start"]]
                 section = inbox_text[block["start"] : block["end"]]
                 after = inbox_text[block["end"] :]
-                section = render_review_status_transition(section)
+                section = _resolve_block(section, project_id)
                 section = section.rstrip() + f"\n- Resolved at: {now}\n- Resolution: {resolution}\n"
                 inbox.write_text(before + section + after, encoding="utf-8")
                 if not resolved.exists():
@@ -106,6 +126,7 @@ class ReviewService:
                         "\n"
                         f"## [{now}] {label}\n\n"
                         f"- Review ID: {block['review_id']}\n"
+                        f"{reviews.project_line(project_id)}"
                         f"{privacy_line}"
                         f"- Resolved by: {resolved_by}\n"
                         f"- Resolution: {summary}\n"
@@ -138,12 +159,14 @@ class ReviewService:
         with self.context.canonical_mutation():
             block = self.context.find_review_block(title, review_id)
             provenance = self.context.review_provenance(block["text"])
+            project_id = reviews.review_project(block["text"])
             from .capture_review_promotion import capture_promotion_provenance
             capture_provenance = capture_promotion_provenance(
                 self.context.root, block["text"], content=content, privacy=privacy,
             )
             if capture_provenance is not None:
                 provenance = capture_provenance
+                project_id = capture_provenance.get("approved_project_id", "")
             original_sources = provenance.pop("sources", [])
             if not isinstance(original_sources, list):
                 original_sources = []
@@ -183,36 +206,37 @@ class ReviewService:
                 ],
             )
             try:
-                memory = self.context.save_memory(
-                    title=title,
-                    content=memory_content,
-                    page_type=page_type,
-                    privacy=privacy,
-                    status=status,
-                    confidence=confidence,
-                    review_required=False,
-                    sources=["reviews/inbox.md", *original_sources],
-                    speaker=provenance.get("speaker", "user"),
-                    speaker_role=provenance.get("speaker_role", "owner"),
-                    scope=provenance.get("scope", "global"),
-                    observed_at=provenance.get("observed_at", ""),
-                    valid_from=provenance.get("valid_from", ""),
-                    valid_until=provenance.get("valid_until", ""),
-                    trust_zone="reviewed" if ingested_source and capture_provenance is None else provenance.get("trust_zone", ""),
-                    retention=provenance.get("retention", ""),
-                    lineage_parent=provenance.get("lineage_parent", ""),
-                    source_uri=provenance.get("source_uri", ""),
-                    force_unique=True,
-                    _defer_commit=True,
-                    **({"_preserve_unknown_observed_at": True} if capture_provenance is not None else {}),
-                )
+                with project_writes.for_promotion(self.context.root, project_id, provenance.get("scope")):
+                    memory = self.context.save_memory(
+                        title=title,
+                        content=memory_content,
+                        page_type=page_type,
+                        privacy=privacy,
+                        status=status,
+                        confidence=confidence,
+                        review_required=False,
+                        sources=["reviews/inbox.md", *original_sources],
+                        speaker=provenance.get("speaker", "user"),
+                        speaker_role=provenance.get("speaker_role", "owner"),
+                        scope=provenance.get("scope", "global"),
+                        observed_at=provenance.get("observed_at", ""),
+                        valid_from=provenance.get("valid_from", ""),
+                        valid_until=provenance.get("valid_until", ""),
+                        trust_zone="reviewed" if ingested_source and capture_provenance is None else provenance.get("trust_zone", ""),
+                        retention=provenance.get("retention", ""),
+                        lineage_parent=provenance.get("lineage_parent", ""),
+                        source_uri=provenance.get("source_uri", ""),
+                        force_unique=True,
+                        _defer_commit=True,
+                        **({"_preserve_unknown_observed_at": True} if capture_provenance is not None else {}),
+                    )
                 memory_path = memory["path"]
                 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 text = inbox.read_text(encoding="utf-8")
                 before = text[: block["start"]]
                 section = text[block["start"] : block["end"]]
                 after = text[block["end"] :]
-                section = render_review_status_transition(section)
+                section = _resolve_block(section, project_id)
                 if "Promoted to:" not in section:
                     section = section.rstrip() + f"\n- Promoted to: `{memory_path}`\n- Promoted at: {now}\n"
                 inbox.write_text(before + section + after, encoding="utf-8")
@@ -223,6 +247,7 @@ class ReviewService:
                         "\n"
                         f"## [{now}] {title}\n\n"
                         f"- Review ID: {block['review_id']}\n"
+                        f"{reviews.project_line(project_id)}"
                         "- Resolution: promoted to memory\n"
                         f"- Memory: `{memory_path}`\n"
                     )
