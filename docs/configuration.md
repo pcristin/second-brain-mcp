@@ -247,8 +247,9 @@ can override one approval with `--project` or opt out with `--no-project`.
 The selection survives renewal on versions that support project defaults.
 An older server ignores the preference and may discard it during renewal.
 After a rollback, verify the project ID and reconnect on a supported version
-if needed. Changes to the file apply to future approvals only.
-Every new grant still needs its own approval. Static clients are unchanged.
+if needed. Changes to the file apply to future approvals only. To change
+an existing connection's default project, reconnect and approve the new
+request with your chosen project. Static clients are unchanged.
 
 The default applies to `recall_context`, `answer_context`, `search_wiki`,
 `semantic_search_wiki`, `hybrid_search_wiki` and `list_recent`. An explicit
