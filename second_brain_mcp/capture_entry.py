@@ -61,6 +61,8 @@ class CaptureEntryService:
                 **kwargs,
             )
 
+        from .project_writes import current
+        binding = current()
         request = CaptureRequest(
             content=content,
             intent=intent,
@@ -80,6 +82,7 @@ class CaptureEntryService:
             retention=retention,
             lineage_parent=lineage_parent,
             purpose=purpose,
+            approved_project_id=binding.project_id if binding else "",
         )
         ports = CapturePorts(
             preserve_source=self.context.preserve_source,

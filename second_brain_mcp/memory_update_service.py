@@ -13,7 +13,8 @@ import hashlib
 from pathlib import Path
 from typing import Any, Callable, ContextManager
 
-from .frontmatter import parse_frontmatter
+from .frontmatter import parse_frontmatter, yaml_scalar
+from . import project_writes
 from .memory_commit import SaveEventContext
 from .memory_paths import infer_page_type, slugify
 from .memory_update_render import (
@@ -221,6 +222,10 @@ class MemoryUpdateService:
             raise ValueError("predecessor metadata differs; update separately without merging attribution")
         if progress:
             inherited = apply_progress(predecessors, cleaned_scope, progress)
+        if binding := project_writes.current():
+            inherited = dict(inherited)
+            key = "project_memberships_json"
+            inherited.setdefault(key, f"{key}: {yaml_scalar(project_writes.membership_json(binding.project_id))}")
         ends = [item["old_end"] for item in predecessors if item["old_end"] is not None]
         successor_end = normalize_temporal_timestamp(min(ends), field="valid_until") if ends else ""
         today = datetime.now(timezone.utc).date().isoformat()

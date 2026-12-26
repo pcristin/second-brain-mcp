@@ -210,8 +210,9 @@ is exactly `https://claude.ai/api/mcp/auth_callback`. Claude can register
 without a client secret and uses S256 PKCE. ChatGPT registrations still
 require a secret. Every new connection requires local approval.
 
-**Each approved connection gets the same personal vault**, including
-write tools when enabled. Never approve a teammate's request or put a
+**Every approved connection can read the shared vault.** When writes
+are enabled, a project selection limits which notes the connection can
+change. Never approve a teammate's request or put a
 personal bearer token in a shared connector. Consider your organization's
 data policies before bringing personal content into work conversations.
 
@@ -221,6 +222,7 @@ On the server, use `list_projects` to identify the registered project. Add
 `--project` when approving the exact request ID from your own browser.
 The option accepts a project name, alias, definition path or ID. Use the
 same vault as the service. An unknown or ambiguous selection stops approval.
+The approved project sets a default for reads and a limit for writes.
 
 ```sh
 uv run --locked python -m second_brain_mcp.oauth_admin \
@@ -262,9 +264,39 @@ omitted scope defaults to the project's exact scope or its registered name.
 If that scope is ambiguous, wiki results omit personal cues and structured
 lookups require an explicit scope.
 
-**This is a retrieval preference.** It does not restrict access to the vault.
-Explicit lookups, direct page reads, other tools and enabled writes retain
-their existing permissions. Keep using separate vaults for access isolation.
+Explicit lookups and direct reads can still reach other projects. Use
+separate vaults if the contents must be private from other connections.
+
+### Writes from a project connection
+
+Write tools still require an installation with writes enabled. Each tool
+call uses the project ID from the approved grant. A search with a different
+project never changes that grant. Connections approved without a project
+and static clients keep their existing permissions.
+
+- Saves, captured originals, ingested sources and replacement notes carry
+  the approved ID when first written. The same note saved under two
+  different projects produces two independent pages. A local label such
+  as `QA` can be used in both. Naming another registered project as the
+  destination is rejected.
+- Updating, retracting, restoring or forgetting a note requires that it
+  belong exclusively to the approved project. An older page without
+  membership fields qualifies only if its scope identifies that project
+  unambiguously. Shared pages, project definitions, malformed memberships
+  and mixed-project updates are rejected. `allow_cross_scope` cannot
+  override ownership. Existing hash, protection and confirmation checks
+  still apply.
+- Standalone tasks and personal records use the project's unique primary
+  scope. A task attached to a note follows that note's membership.
+- Project connections cannot register projects, operate the shared review
+  queue, apply triage or gardening, consolidate pages, undo operations,
+  or ingest and replay connector events. Use an unrestricted owner
+  connection for those operations.
+
+This policy also applies to existing grants with a project ID. No project
+is assigned retroactively to unlinked notes. A rollback to older releases
+can remove these write checks even if the grant still carries a project.
+Keep project clients disconnected or disable writes during such a rollback.
 
 ## Checking an OAuth connection
 

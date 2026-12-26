@@ -56,8 +56,8 @@ def main():
     parser.add_argument("request_id", nargs="?")
     parser.add_argument("--vault", type=Path, help="Serving vault for project resolution (default SECOND_BRAIN_ROOT)")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--project", help="Registered project name, alias, definition path or ID for this approval")
-    group.add_argument("--no-project", action="store_true", help="Approve this connection without a default project")
+    group.add_argument("--project", help="Default reads and restrict writes to this registered project (name, alias, definition path or ID)")
+    group.add_argument("--no-project", action="store_true", help="Approve without a project filter or project write restriction")
     args = parser.parse_args()
     if args.command != "approve" and (args.project is not None or args.no_project):
         parser.error("Project selection applies only to approve")
@@ -77,7 +77,8 @@ def main():
             project_id = provider.approve(args.request_id, select_project=project_selector(args))
         except ValueError as exc:
             parser.error(str(exc))
-        print(f"Connection approved with default project {project_id}" if project_id else "Connection approved")
+        print(f"Connection approved with default project {project_id} and project-scoped writes"
+              if project_id else "Connection approved without a project write restriction")
     elif args.command == "pending":
         with provider.store.transaction() as db:
             rows = db.execute("SELECT payload FROM records WHERE kind='pending' AND expires>?",

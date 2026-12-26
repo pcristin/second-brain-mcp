@@ -70,6 +70,8 @@ def manage_record(vault, *, operation_id, action, **fields):
         vault._mutation_lock(),
         task_store.connection(vault.root, write=True) as db,
     ):
+        from .project_writes import check_locked
+        check_locked(vault.root)
         db.execute(TABLE)
         db.execute(
             "CREATE INDEX IF NOT EXISTS personal_kind ON personal_events(kind,scope,effective_date)"

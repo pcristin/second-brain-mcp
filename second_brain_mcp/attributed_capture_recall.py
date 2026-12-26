@@ -64,8 +64,13 @@ def _payload(document, path, *, enforce_eligibility=True):
     original, context, provenance = value['input'], value['caller_context'], value['provenance']
     if set(original) != {'content','intent'} or not all(isinstance(v,str) for v in original.values()):
         raise ValueError('invalid_original')
-    if not original['content'].strip() or not CONTEXT_KEYS <= set(context) or set(context)-CONTEXT_KEYS-{'purpose'}:
+    if not original['content'].strip() or not CONTEXT_KEYS <= set(context) or set(context)-CONTEXT_KEYS-{'purpose','approved_project_id'}:
         raise ValueError('invalid_context')
+    if "approved_project_id" in context:
+        import uuid
+        pid = context["approved_project_id"]
+        if not isinstance(pid, str) or str(uuid.UUID(pid)) != pid:
+            raise ValueError("invalid_context")
     if any(not isinstance(v,str) for k,v in context.items() if k not in {'page_type','status'}):
         raise ValueError('invalid_context')
     if any(context[k] is not None and not isinstance(context[k],str) for k in ('page_type','status')):

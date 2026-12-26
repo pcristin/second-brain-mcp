@@ -91,6 +91,9 @@ def apply_operation(
         if mutation_guard is not None:guards.enter_context(mutation_guard())
         _recover_locked(root)
         validate_repository(root)
+        if kind == "update":
+            from .project_writes import check_locked
+            check_locked(root)
         if change_factory is not None:
             replay = _existing_deferred_operation_result(
                 root, operation_id, kind, safe_meta

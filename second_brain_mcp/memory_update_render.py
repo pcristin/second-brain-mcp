@@ -46,6 +46,9 @@ def _update_intent_sha256(
         "effective_at": effective_at,
         "allow_cross_scope": allow_cross_scope,
     }
+    from .project_writes import current
+    if binding := current():
+        intent["approved_project_id"] = binding.project_id
     if progress:  # Existing operations must continue to replay with their original digest.
         intent["progress"] = progress
     encoded = json.dumps(intent, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

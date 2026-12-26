@@ -1,5 +1,6 @@
 """An owner can select a project while approving one private OAuth grant."""
 
+import asyncio
 import contextlib
 import io
 import json
@@ -17,6 +18,8 @@ from pydantic import AnyUrl
 
 from scripts.init_vault import initialize
 from second_brain_mcp import oauth_admin
+from second_brain_mcp.frontmatter import parse_frontmatter
+from second_brain_mcp.project_catalog import page_memberships
 from second_brain_mcp.native_server import NativeServerSettings, create_app
 from second_brain_mcp.personal_oauth import CLAUDE_CALLBACK, PersonalOAuthProvider
 from second_brain_mcp.tool_executor import ToolExecutor
@@ -37,16 +40,20 @@ class GrantProjectTests(unittest.IsolatedAsyncioTestCase):
         self.state = temp / "private" / "oauth.sqlite3"
         self.defaults = Path(str(self.state) + ".projects.json")
         self.legacy = "fixture-static-bearer" * 3
-        self.app = create_app(NativeServerSettings.from_env({
-            "SECOND_BRAIN_ROOT": str(self.root), "SECOND_BRAIN_MCP_HTTP_TOKEN": self.legacy,
-            "SECOND_BRAIN_MCP_PUBLIC_URL": ORIGIN, "SECOND_BRAIN_MCP_OAUTH_STATE_PATH": str(self.state),
-        }))
-        self.provider = self.app.state.personal_oauth
+        self.build_app(False)
         for pid, name in ((CEDAR, "Cedar"), (PINE, "Pine")):
             self.page(name, name, "project", name, entity_kind="project_definition", project_id=pid,
                       aliases_json=json.dumps([f"Red {name}", "Shared"]))
             self.page(f"review-{name}", "QA", "decision", "Orchid release",
                       project_memberships_json=json.dumps([{"project_id": pid, "citations": []}]))
+
+    def build_app(self, writes):
+        self.app = create_app(NativeServerSettings.from_env({
+            "SECOND_BRAIN_ROOT": str(self.root), "SECOND_BRAIN_MCP_HTTP_TOKEN": self.legacy,
+            "SECOND_BRAIN_MCP_PUBLIC_URL": ORIGIN, "SECOND_BRAIN_MCP_OAUTH_STATE_PATH": str(self.state),
+            "SECOND_BRAIN_MCP_ENABLE_WRITE": "1" if writes else "0",
+        }))
+        self.provider = self.app.state.personal_oauth
 
     def page(self, stem, scope, kind, title, **fields):
         meta = dict(title=title, type=kind, scope=scope, privacy="personal", status="active", **fields)
@@ -154,6 +161,45 @@ class GrantProjectTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(result.structured_content["recommended_context"])
                     self.assertNotIn("save_memory", {tool.name for tool in (await client.list_tools()).tools})
 
+    async def test_live_writes_follow_each_approval_across_renewal_and_parallel_calls(self):
+        self.build_app(True)
+        registration, first = await self.link("--project", "Red Cedar")
+        _, second = await self.link("--project", PINE, callback=CHAT)
+        _, unrestricted = await self.link("--no-project")
+        refresh = await self.provider.load_refresh_token(registration, first.refresh_token)
+        rotated = await self.provider.exchange_refresh_token(registration, refresh, ["mcp"])
+        running = await self.enterAsyncContext(run_uvicorn(self.app))
+
+        url = running.base_url + "/mcp"
+        async with mcp_client(url, rotated.access_token) as cedar, mcp_client(url, second.access_token) as pine:
+            await self.check_parallel_writes(cedar, pine)
+        for token in (unrestricted.access_token, self.legacy):
+            async with mcp_client(url, token) as owner:
+                self.assertIn("undo_memory_operation", {tool.name for tool in (await owner.list_tools()).tools})
+                result = await owner.call_tool("save_memory", {"title": "Orchid", "content": "Choose blue ribbons."})
+                self.assertFalse(result.is_error, result.content)
+                self.assertNotIn("project_memberships_json", parse_frontmatter(
+                    (self.root / result.structured_content["path"]).read_text()))
+
+    async def check_parallel_writes(self, cedar, pine):
+        args = {"title": "Orchid", "content": "Choose blue ribbons.", "scope": "QA"}
+        left, right = await asyncio.gather(cedar.call_tool("save_memory", args), pine.call_tool("save_memory", args))
+        for result, pid in ((left, CEDAR), (right, PINE)):
+            self.assertFalse(result.is_error, result.content)
+            path = result.structured_content["path"]
+            members = page_memberships(parse_frontmatter((self.root / path).read_text()))
+            self.assertEqual([item["project_id"] for item in members], [pid])
+        saved = right.structured_content["path"]
+        foreign = await cedar.call_tool("search_wiki", {"project": "Pine", "query": "ribbons"})
+        self.assertIn(saved, json.dumps(foreign.structured_content))
+        self.assertTrue((await cedar.call_tool("retract_memory", {"path": saved, "reason": "Test"})).is_error)
+        names = {tool.name for tool in (await cedar.list_tools()).tools}
+        self.assertTrue({"save_memory", "update_memory"} <= names)
+        self.assertFalse({"apply_gardening", "apply_triage", "register_project", "undo_memory_operation"} & names)
+        denied = await cedar.call_tool("undo_memory_operation", {
+            "operation_id": "prior", "undo_id": "undo", "reason": "Test"})
+        self.assertTrue(denied.is_error)
+
     def test_project_filter_intersects_tags_before_semantic_and_lexical_limits(self):
         for index in range(53):
             self.page(f"a{index}", "Pine", "decision", "Violet", tags_json='["oven"]')
@@ -221,14 +267,14 @@ class GrantProjectTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(filtered.is_error, filtered.content)
                     self.assertNotIn("personal_context", filtered.structured_content)
 
-    def test_records_default_to_canonical_scope_without_changing_writes_or_explicit_filters(self):
+    def test_records_default_to_canonical_scope_without_changing_explicit_read_filters(self):
         executor = ToolExecutor(Vault(self.root, write_enabled=True))
         for index, scope in enumerate(("Cedar", "Pine", "global")):
             create = {"action": "create", "operation_id": f"test-{index}", "kind": "decision",
                       "name": f"Orchid {index}", "value": "Blue"}
             if scope != "global":
                 create["scope"] = scope
-            result = executor.execute("manage_record", create, default_project=CEDAR)
+            result = executor.execute("manage_record", create)
             self.assertFalse(result.is_error, result.content)
             self.assertEqual(result.structured_content["record"]["scope"], scope)
         for filters, expected in (({}, "Cedar"), ({"scope": "Pine"}, "Pine")):

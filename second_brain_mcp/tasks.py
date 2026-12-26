@@ -237,6 +237,8 @@ def manage_task(vault, *, action, operation_id, basis, **fields):
     op = task_store.digest(operation_id)
     request = task_store.digest(action, basis, fields)
     with vault._wiki_source_read_lock():
+        from .project_writes import check_locked
+        check_locked(vault.root)
         notes = active_notes(vault.root)[0] if "read_page" in fields else {}
         with vault._mutation_lock(), task_store.connection(vault.root, write=True) as db:
             prior = task_store.previous(db, op)

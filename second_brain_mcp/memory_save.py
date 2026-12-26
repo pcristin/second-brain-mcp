@@ -12,6 +12,7 @@ from .capture_service import PRIVACY_LEVELS
 from .trust_policy import trust_zone_for_path, validate_trust_override, retention_for_memory
 from .triage_save_events import duplicate_classification, with_classification
 from .metrics import record_metric
+from . import project_writes
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,10 @@ class MemorySaveService:
                 else default_zone
             )
             retention_value = str(retention or "").strip().casefold()
+            if binding := project_writes.current():
+                provenance["project_memberships_json"] = project_writes.membership_json(binding.project_id)
+                if provenance["scope"] == "global":
+                    provenance["scope"] = self.context.clean_metadata(binding.scope, "scope")
             if retention_value and not (
                 retention_value in {"permanent", "standard", "ephemeral"}
                 or re.fullmatch(r"\d+d", retention_value)
@@ -158,6 +163,7 @@ class MemorySaveService:
                                             self.context.prepare_snapshot)
             publishing()
             with self.context.canonical_mutation():
+                project_writes.check_locked(self.context.root)
                 target_dir.mkdir(parents=True, exist_ok=True)
                 from .capture_persistence import matching_page, persist_capture, duplicate_receipt
                 match = None if force_unique else matching_page(requested, page, explicit_observed_at=bool(provenance['observed_at']))

@@ -24,6 +24,9 @@ invalid_verification_citations invalid_verification_date'''.split()) | frozenset
 
 
 def safe_error(name,error):
+    from .project_writes import ProjectWriteDenied
+    if isinstance(error, ProjectWriteDenied):
+        return "project_write_denied: this connection can only change notes belonging to its approved project"
     personal = {"manage_record","list_records","periodic_review","project_catchup",
                 "personal_agenda","situation_overview","check_conditions","daily_briefing","inventory_status","troubleshoot"}
     if name in personal:
