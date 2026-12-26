@@ -144,11 +144,25 @@ def check_locked(root: Path):
     return binding
 
 
-def check_linked_record(root, scope):
-    """An attached task's page may have a different parent than its local label."""
-    if binding := current():
+def check_linked_record(root, scope, kind):
+    """An explicit task link can follow the label of its verified parent page."""
+    binding = current()
+    if not binding:
+        return
+    project, catalog = _project(root, binding.project_id)
+    attached = kind == "task" and not binding.structured and len(binding.paths) == 1
+    if attached and scope != _primary_scope(project):
+        path = binding.paths[0]
+        metadata = _metadata(root, path)
+        if not scope or scope.casefold() == "global" or metadata.get("scope") != scope:
+            raise ProjectWriteDenied
+        # Only the linked revision can inherit a local label. Check both the
+        # page's exclusive membership and conflicting registered destinations.
+        _require_owner(path, metadata, binding.project_id, catalog)
+        record = Binding(binding.project_id, scope, (), False)
+    else:
         record = Binding(binding.project_id, scope, (), True)
-        record.validate(root, *_project(root, binding.project_id))
+    record.validate(root, project, catalog)
 
 
 def _bind(vault, name, arguments, project_id):

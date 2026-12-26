@@ -74,7 +74,7 @@ def sync(db, receipt, *, root, kind, source_id, scope, version, completed, detac
             continue
         # A denial rolls back the originating change and all dependent revisions.
         if row["scope"] not in checked_scopes:
-            check_linked_record(root, row["scope"])
+            check_linked_record(root, row["scope"], kind)
             checked_scopes.add(row["scope"])
         new = dict(row)
         if completed and not detach:

@@ -319,8 +319,8 @@ class ProjectWriteTests(unittest.TestCase):
         self.page("pine", "Pine", entity_kind="project_definition", project_id=CEDAR)
         self.denied("retract_memory", {"path": "wiki/local.md", "reason": "Test"})
 
-    def test_attached_task_cannot_update_a_situation_outside_the_grant(self):
-        self.page("attached", "Cedar", [PINE], speaker_role="owner", trust_zone="canonical", status="active")
+    def linked_task(self, scope):
+        self.page("attached", scope, [PINE], speaker_role="owner", trust_zone="canonical", status="active")
         page = self.root / "wiki/attached.md"
         self.commit()
         ref = {"path": "wiki/attached.md", "expected_content_sha256": hashlib.sha256(page.read_bytes()).hexdigest()}
@@ -328,13 +328,33 @@ class ProjectWriteTests(unittest.TestCase):
                        "read_page": ref, "text": "Water orchids"}, PINE)
         self.ok("manage_record", {"action": "create", "operation_id": "situation", "kind": "situation",
             "situation": "Garden", "name": "Orchids", "value": "Pending", "state": "open",
-            "tracks": {"kind": "task", "id": task["task_id"], "version": 1}})
-        args = {"action": "complete", "operation_id": "water", "basis": "user_request",
+            "scope": scope, "tracks": {"kind": "task", "id": task["task_id"], "version": 1}}, None)
+        return {"action": "complete", "operation_id": "water", "basis": "user_request",
                 "task_id": task["task_id"], "expected_version": 1, "read_page": ref}
+
+    def test_attached_task_cannot_update_a_situation_outside_the_grant(self):
+        args = self.linked_task("Cedar")
         self.denied("manage_task", args, PINE)
         self.assertEqual(self.ok("list_commitments", {"scope": "Cedar"})["items"][0]["version"], 1)
         self.assertEqual(self.ok("list_records", {"kind": "situation"})["items"][0]["version"], 1)
         self.assertEqual(self.ok("manage_task", args, None)["situation_updates"][0]["version"], 2)
+
+    def test_linked_situation_follows_verified_task_at_local_label(self):
+        args = self.linked_task("Orchid QA")
+        self.denied("manage_task", args, CEDAR)
+        result = self.ok("manage_task", args, PINE)
+        self.assertEqual(result["situation_updates"][0]["version"], 2)
+        self.assertEqual(self.ok("manage_task", args, PINE)["situation_updates"], result["situation_updates"])
+        self.denied("manage_record", {"action": "create", "operation_id": "direct", "kind": "decision",
+                                      "scope": "Orchid QA", "name": "Flower", "value": "Purple"}, PINE)
+
+    def test_linked_situation_cannot_use_global_as_a_local_label(self):
+        self.denied("manage_task", self.linked_task("global"), PINE)
+
+    def test_linked_situation_cannot_use_ambiguous_primary_scope(self):
+        args = self.linked_task("Pine")
+        self.page("cedar", "Pine", entity_kind="project_definition", project_id=CEDAR)
+        self.denied("manage_task", args, PINE)
 
     def test_unique_project_id_allows_a_new_wiki_note_even_when_two_projects_share_a_scope(self):
         self.page("pine", "Cedar", entity_kind="project_definition", project_id=PINE)
