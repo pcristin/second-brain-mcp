@@ -45,7 +45,15 @@ def _source_markdown_pages(self) -> list[Path]:
     return self.search._source_markdown_pages()
 
 
-def search_wiki(self, query: str, *, category=None, tags=None, tag_match='and') -> list[dict[str, Any]]:
+def search_wiki(self, query: str, *, category=None, tags=None, tag_match='and', project=None) -> list[dict[str, Any]]:
+    if project is not None:
+        from .taxonomy_filters import TaxonomyFilter
+        from .project_catalog import resolve_recall_project
+        selected = TaxonomyFilter.parse(category, tags, tag_match)
+        with self._wiki_source_read_lock():
+            _, paths = resolve_recall_project(self.root, project)
+            eligible = self.search.eligible_recall_paths(selected)
+            return self.search.search_eligible_wiki(query, sorted(paths & eligible))
     return self.search.search_wiki(
         query, category=category, tags=tags, tag_match=tag_match, fts_search=self._search_wiki_fts,
         pages=self._searchable_markdown_pages, markdown_search=self._search_markdown_pages)
@@ -85,8 +93,12 @@ def _expanded_chunk_snippet(conn: sqlite3.Connection, rel_path: str, ordinal: in
     return SearchService._expanded_chunk_snippet(conn, rel_path, ordinal)
 
 
-def list_recent(self, limit: int = 10, *, allowed_paths=None) -> list[dict[str, Any]]:
+def list_recent(self, limit: int = 10, *, allowed_paths=None, project=None) -> list[dict[str, Any]]:
     with self._wiki_source_read_lock():
+        if project is not None:
+            from .project_catalog import resolve_recall_project
+            _, paths = resolve_recall_project(self.root, project)
+            allowed_paths = paths if allowed_paths is None else paths.intersection(allowed_paths)
         return self.search._list_recent_snapshot(limit, allowed_paths=allowed_paths) if allowed_paths is not None else self._list_recent_snapshot(limit)
 
 

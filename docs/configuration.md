@@ -215,6 +215,57 @@ write tools when enabled. Never approve a teammate's request or put a
 personal bearer token in a shared connector. Consider your organization's
 data policies before bringing personal content into work conversations.
 
+### Default project for a connection
+
+On the server, use `list_projects` to identify the registered project. Add
+`--project` when approving the exact request ID from your own browser.
+The option accepts a project name, alias, definition path or ID. Use the
+same vault as the service. An unknown or ambiguous selection stops approval.
+
+```sh
+uv run --locked python -m second_brain_mcp.oauth_admin \
+  --state "$SECOND_BRAIN_MCP_OAUTH_STATE_PATH" approve REQUEST_ID \
+  --vault "$SECOND_BRAIN_ROOT" --project "Cedar"
+```
+
+To preselect a project for future approvals, put an optional owner-only
+JSON file beside the private OAuth state. Append `.projects.json` to the
+entire state filename. For example, `state.sqlite3` uses
+`state.sqlite3.projects.json`. Map an exact registered callback URL to a
+stable project ID from your vault. Use real IDs only in your private file.
+
+```json
+{
+  "https://claude.ai/api/mcp/auth_callback": "11111111-1111-1111-1111-111111111111"
+}
+```
+
+Keep the file outside the checkout, wiki and version control. Run the same approval command
+without `--project` to use the matching default. The local approval command
+reads the file. Missing entries leave the connection unfiltered. The owner
+can override one approval with `--project` or opt out with `--no-project`.
+The selection survives renewal on versions that support project defaults.
+An older server ignores the preference and may discard it during renewal.
+After a rollback, verify the project ID and reconnect on a supported version
+if needed. Changes to the file apply to future approvals only. To change
+an existing connection's default project, reconnect and approve the new
+request with your chosen project. Static clients are unchanged.
+
+The default applies to `recall_context`, `answer_context`, `search_wiki`,
+`semantic_search_wiki`, `hybrid_search_wiki` and `list_recent`. An explicit
+`project` overrides it. Exact page scope, tags and page types narrow the
+selection where supported. Defaulted recall and answers can also surface
+facts and reminders in the project's exact scope. Explicit project filters
+are wiki-only. For records, tasks, agendas, daily and
+periodic reviews, situations, conditions, inventory and incident lookups, an
+omitted scope defaults to the project's exact scope or its registered name.
+If that scope is ambiguous, wiki results omit personal cues and structured
+lookups require an explicit scope.
+
+**This is a retrieval preference.** It does not restrict access to the vault.
+Explicit lookups, direct page reads, other tools and enabled writes retain
+their existing permissions. Keep using separate vaults for access isolation.
+
 ## Checking an OAuth connection
 
 Keep the private OAuth database outside the application checkout. Preserve

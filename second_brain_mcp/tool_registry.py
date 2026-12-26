@@ -18,7 +18,8 @@ from .briefing import daily_briefing
 from .inventory import inventory_status
 from .incidents import troubleshoot
 from .conditions import check_conditions
-from .personal_query import list_records, with_personal_context
+from .personal_query import list_records
+from .client_project import discovery_context
 
 
 @dataclass(frozen=True)
@@ -41,10 +42,11 @@ class ToolHandler:
 
 
 def _all_handlers(vault: Any) -> list[ToolHandler]:
+    def project_option(arguments):
+        return {"project": arguments["project"]} if "project" in arguments else {}
+
     def recall(arguments):
-        options = {}
-        if "project" in arguments:
-            options["project"] = arguments["project"]
+        options = project_option(arguments)
         if local_discovery.directory() and arguments.get("mode", "fast") == "fast":
             options["agent_view"] = "compact" if arguments.get("compact") else "full"
         result = vault.recall_context(
@@ -54,7 +56,15 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             as_of=arguments.get("as_of"), **filter_arguments(arguments), **options,
         )
         view = compact_recall(result) if arguments.get("compact") else result
-        return view if "project" in arguments else with_personal_context(vault,arguments,view)
+        return discovery_context(vault, arguments, view)
+
+    def answer(arguments):
+        result = vault.answer_context(
+            query=arguments["query"], page_types=arguments.get("page_types"), limit=arguments.get("limit", 5),
+            **{k: arguments[k] for k in ("scope", "as_of", "project") if k in arguments},
+            **filter_arguments(arguments),
+        )
+        return discovery_context(vault, arguments, result)
 
     return [
         ToolHandler('get_memory_catalog', lambda arguments: get_memory_catalog(**arguments)),
@@ -89,9 +99,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
         ),
         ToolHandler(
             "list_recent",
-            lambda arguments: vault.list_recent(
-                arguments.get("limit", 10)
-            ),
+            lambda arguments: vault.list_recent(arguments.get("limit", 10), **project_option(arguments)),
         ),
         ToolHandler(
             "list_reviews",
@@ -128,6 +136,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             lambda arguments: vault.hybrid_search_wiki(
                 arguments["query"],
                 arguments.get("limit", 10),
+                **project_option(arguments),
                 **filter_arguments(arguments),
             ),
         ),
@@ -159,17 +168,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             lambda arguments: vault.apply_gardening(**arguments),
             requires_write=True,
         ),
-        ToolHandler(
-            "answer_context",
-            lambda arguments: with_personal_context(vault,arguments,vault.answer_context(
-                query=arguments["query"],
-                **({"scope": arguments["scope"]} if "scope" in arguments else {}),
-                page_types=arguments.get("page_types"),
-                limit=arguments.get("limit", 5),
-                **({"as_of": arguments["as_of"]} if "as_of" in arguments else {}),
-                **filter_arguments(arguments),
-            )),
-        ),
+        ToolHandler("answer_context", answer),
         ToolHandler(
             "reindex_embeddings",
             lambda _arguments: vault.reindex_embeddings(),
@@ -194,6 +193,7 @@ def _all_handlers(vault: Any) -> list[ToolHandler]:
             lambda arguments: vault.semantic_search_wiki(
                 arguments["query"],
                 arguments.get("limit", 10),
+                **project_option(arguments),
                 **filter_arguments(arguments),
             ),
             requires_openai=True,

@@ -13,6 +13,7 @@ from mcp.shared.exceptions import MCPError
 
 from .tool_catalog import tool_definitions
 from .catalog_discovery import CATALOG_GUIDANCE
+from .client_project import request_project
 from .task_policy import NOTE_GUIDANCE, SAVE_GUIDANCE, TASK_GUIDANCE
 from .personal_contracts import GUIDANCE
 from .security_audit import REQUEST_CONTEXT, tool_request_fields
@@ -113,12 +114,15 @@ def create_sdk_server(
         request = getattr(_ctx, "request", None)
         if request is not None and "second_brain_audit" in request.scope:
             request.scope["second_brain_audit"].update(fields)
+        project = request_project(request)
         queued = time.monotonic()
 
         def execute():
             context = {**fields, "queue_wait_ms": int((time.monotonic() - queued) * 1000)}
             token = REQUEST_CONTEXT.set(context)
             try:
+                if project:
+                    return executor.execute(params.name, params.arguments or {}, default_project=project)
                 return executor.execute(params.name, params.arguments or {})
             finally:
                 REQUEST_CONTEXT.reset(token)

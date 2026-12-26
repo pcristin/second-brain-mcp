@@ -171,10 +171,6 @@ def _catalog_definitions(write_enabled: bool = False, openai_enabled: bool = Fal
                         "type": "boolean", "default": False,
                         "description": "Return 480-character recommendation previews and references for other hits. Some previews have a separate additional_excerpt up to 380 characters. Follow read_page with expected_content_sha256 when available. Preserves warnings and verification.",
                     },
-                    "project": {
-                        "type": "string", "minLength": 1, "maxLength": 4096,
-                        "description": "Rank wiki notes across scopes by registered project name, alias, ID or definition path. Excludes personal records and raw reports. Scope and tags narrow this selection.",
-                    },
                     "scope": {"type": "string", "description": "Exact page scope."},
                     "as_of": {"type": "string"},
                     "mode": {"type": "string", "enum": ["fast", "balanced"], "default": "fast"},
@@ -481,8 +477,12 @@ def _catalog_definitions(write_enabled: bool = False, openai_enabled: bool = Fal
             tool['inputSchema']['properties'] = SEARCH_INPUT_PROPERTIES
             tool['description'] += ' Bounded excerpts, 10 results by default; use next_cursor for up to 50 ranked candidates and read_page for full text. Restart search on stale_cursor.'
     from .taxonomy_filters import FILTER_TOOLS, FILTER_PROPERTIES
+    from .client_project import PROJECT_INPUT, WIKI_TOOLS
     from .task_policy import NOTE_GUIDANCE, BRIEFING_GUIDANCE
     for tool in tools:
+        if tool["name"] in WIKI_TOOLS:
+            properties = tool["inputSchema"]["properties"]
+            tool["inputSchema"]["properties"] = {**properties, "project": dict(PROJECT_INPUT)}
         if tool['name'] in {'recall_context', 'answer_context'}:
             tool['inputSchema']['properties']['include_reminders'] = dict(INCLUDE_REMINDERS)
         if tool['name'] in {'save_memory', 'capture_memory', 'update_memory'}:

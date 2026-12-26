@@ -2,13 +2,49 @@
 
 import argparse
 import os
-from .runtime_config import https_origin
+from .runtime_config import https_origin, vault_root
 import json
 from pathlib import Path
 import time
 
-from .personal_oauth import PersonalOAuthProvider
+from .personal_oauth import PersonalOAuthProvider, allowed_redirect
 from .oauth_store import GrantEvent, record_grant_event
+from .project_catalog import load_project_catalog, resolve_project_identity
+
+
+def project_selector(args):
+    """Prepare owner-side settings before taking the OAuth transaction lock."""
+    if args.no_project:
+        return None
+    defaults = {}
+    if args.project is None:
+        path = args.state.with_name(args.state.name + ".projects.json")
+        try:
+            contents = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeError):
+            raise ValueError("Cannot read the private project defaults") from None
+        try:
+            defaults = json.loads(contents)
+            if not isinstance(defaults, dict) or any(
+                    not allowed_redirect(url) or not isinstance(value, str) or not value.strip()
+                    for url, value in defaults.items()):
+                raise ValueError
+        except ValueError:
+            raise ValueError("Invalid private project defaults") from None
+    catalog = load_project_catalog(args.vault or vault_root())
+
+    def select(callback):
+        identity = args.project if args.project is not None else defaults.get(callback)
+        if identity is None:
+            return None
+        project = resolve_project_identity(identity, catalog)["project"]
+        if not project or (args.project is None and project["project_id"] != identity):
+            raise ValueError("Select one registered project in the serving vault. Use its ID for defaults.")
+        return project["project_id"]
+
+    return select
 
 
 def main():
@@ -18,7 +54,13 @@ def main():
         "status", "pending", "approve", "open-enrollment", "close-enrollment", "revoke-all",
     ])
     parser.add_argument("request_id", nargs="?")
+    parser.add_argument("--vault", type=Path, help="Serving vault for project resolution (default SECOND_BRAIN_ROOT)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--project", help="Registered project name, alias, definition path or ID for this approval")
+    group.add_argument("--no-project", action="store_true", help="Approve this connection without a default project")
     args = parser.parse_args()
+    if args.command != "approve" and (args.project is not None or args.no_project):
+        parser.error("Project selection applies only to approve")
     if not args.state.is_file():
         parser.error("OAuth state does not exist; start the OAuth-enabled service first")
     try:
@@ -32,10 +74,10 @@ def main():
         if not args.request_id:
             parser.error("approve requires the request ID displayed in your browser")
         try:
-            provider.approve(args.request_id)
+            project_id = provider.approve(args.request_id, select_project=project_selector(args))
         except ValueError as exc:
             parser.error(str(exc))
-        print("Connection approved")
+        print(f"Connection approved with default project {project_id}" if project_id else "Connection approved")
     elif args.command == "pending":
         with provider.store.transaction() as db:
             rows = db.execute("SELECT payload FROM records WHERE kind='pending' AND expires>?",

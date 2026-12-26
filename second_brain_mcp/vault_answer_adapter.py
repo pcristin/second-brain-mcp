@@ -36,21 +36,22 @@ def answer_context(
     query: str,
     page_types: list[str] | None = None,
     limit: int = 5,
-    *, as_of=None, category=None, tags=None, tag_match="and", scope=None,
+    *, as_of=None, category=None, tags=None, tag_match="and", scope=None, project=None,
 ) -> dict[str, Any]:
     from .taxonomy_filters import TaxonomyFilter
     selected = TaxonomyFilter.parse(category, tags, tag_match)
     service=answer_service(self)
-    if scope:
+    constraints = {k: v for k, v in (("scope", scope), ("project", project)) if v is not None}
+    if constraints:
         from dataclasses import replace
         from functools import partial
         # Keep expanded and weak fallback queries inside the requested domain.
         service=AnswerService(replace(service.context,
-            recall_context=partial(service.context.recall_context, scope=scope),
+            recall_context=partial(service.context.recall_context, **constraints),
             weak_candidate_paths=lambda *_: []))
-    result=service.answer_context(query, page_types, limit, as_of=as_of, **selected.kwargs)
-    if scope and result.get("local_review"):
-        result["local_review"]["arguments"]["scope"]=scope
+    result=service.answer_context(query, page_types, limit, as_of=as_of, project=project, **selected.kwargs)
+    if constraints and result.get("local_review"):
+        result["local_review"]["arguments"].update(constraints)
     return result
 
 
