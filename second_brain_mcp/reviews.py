@@ -5,9 +5,40 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from uuid import UUID
 
 
 PROVENANCE_PREFIX = "- Provenance JSON:"
+_HEADINGS = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+
+
+def project_line(project_id: str) -> str:
+    return f"- Project ID: {project_id}\n" if project_id else ""
+
+
+def review_project(block: str) -> str:
+    """Only the structural field before the indented context assigns a parent."""
+    fields = re.findall(r"^- Project ID:(.*)$", block.partition("\n- Context:")[0], re.MULTILINE)
+    if not fields:
+        return ""
+    if len(fields) != 1 or fields[0] != " " + str(UUID(fields[0].strip())):
+        raise ValueError("invalid review project")
+    return fields[0].strip()
+
+
+def project_blocks(raw: bytes, project_id: str) -> bytes:
+    """Filter before parsing, including raw output, archives and pagination."""
+    text = raw.decode("utf-8")
+    starts = [match.start() for match in _HEADINGS.finditer(text)]
+    selected = []
+    for start, end in zip(starts, starts[1:] + [len(text)]):
+        block = text[start:end]
+        try:
+            if review_project(block) == project_id:
+                selected.append(block)
+        except ValueError:
+            continue
+    return "".join(selected).encode("utf-8")
 
 
 def review_id_for_heading(heading: str) -> str:
@@ -91,7 +122,7 @@ def review_provenance(block: str) -> dict:
 
 def review_items(text: str, *, default_status: str) -> list[dict]:
     """Parse review blocks while preserving the raw Markdown response."""
-    matches = list(re.finditer(r"^##\s+(.+)$", text, flags=re.MULTILINE))
+    matches = list(_HEADINGS.finditer(text))
     items = []
     for index, match in enumerate(matches):
         heading = match.group(1).strip()

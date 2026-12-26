@@ -1,6 +1,7 @@
 """Serialize private changes and their dependent situation transitions in a single transaction."""
 
 import json
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from . import task_store
@@ -25,6 +26,7 @@ from .personal_records import (
     events,
 )
 from .schema_validation import validate_schema
+from .project_writes import check_locked
 
 
 def _receipt(db, record, replayed):
@@ -60,18 +62,20 @@ def _receipt(db, record, replayed):
     return receipt
 
 
+@contextmanager
+def _record_transaction(vault):
+    with vault._wiki_source_read_lock(), vault._mutation_lock():
+        check_locked(vault.root)
+        with task_store.connection(vault.root, write=True) as db:
+            yield db
+
+
 def manage_record(vault, *, operation_id, action, **fields):
     vault._require_write()
     check_text([operation_id, fields])
     op = task_store.digest("personal", operation_id)
     request = task_store.digest(action, fields)
-    with (
-        vault._wiki_source_read_lock(),
-        vault._mutation_lock(),
-        task_store.connection(vault.root, write=True) as db,
-    ):
-        from .project_writes import check_locked
-        check_locked(vault.root)
+    with _record_transaction(vault) as db:
         db.execute(TABLE)
         db.execute(
             "CREATE INDEX IF NOT EXISTS personal_kind ON personal_events(kind,scope,effective_date)"

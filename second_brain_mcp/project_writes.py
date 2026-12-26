@@ -69,17 +69,19 @@ def _require_owner(path, metadata, project_id, catalog):
     if (metadata.get("entity_kind") == "project_definition"
             or path == "wiki/log.md" or path.endswith("/index.md")):
         raise ProjectWriteDenied
-    if "project_memberships_json" in metadata or "project_id" in metadata:
+    if metadata.get("project_id", project_id) != project_id:
+        raise ProjectWriteDenied
+    if "project_memberships_json" in metadata:
         # Reads accept any matching membership. Edits require exclusive
         # ownership and must never downgrade malformed links to a scope match.
         try:
-            members = json.loads(metadata.get("project_memberships_json", "[]"),
+            members = json.loads(metadata["project_memberships_json"],
                                  object_pairs_hook=_unique_object)
         except ValueError:
             raise ProjectWriteDenied from None
-        if not isinstance(members, list) or (not members and "project_id" not in metadata):
+        if not isinstance(members, list) or not members:
             raise ProjectWriteDenied
-        if metadata.get("project_id", project_id) != project_id or any(
+        if any(
             not isinstance(item, dict) or item.get("project_id") != project_id
             or not isinstance(item.get("citations"), list) for item in members
         ):
@@ -161,7 +163,7 @@ def _bind(vault, name, arguments, project_id):
         if not scope or scope == "global":
             scope = primary
         arguments = {**arguments, "scope": scope}
-    elif name in {"ingest_source", "draft_concepts_from_source"}:
+    elif name in {"ingest_source", "draft_concepts_from_source", "list_reviews"}:
         scope = primary
     elif name == "update_memory":
         paths = tuple(arguments["previous_paths"])
@@ -182,11 +184,32 @@ def authorize(vault, handler, arguments, project_id):
         if not available(handler):
             raise ProjectWriteDenied
         draft_write = handler.name == "draft_concepts_from_source" and arguments.get("route", "draft_only") != "draft_only"
-        if handler.requires_write or draft_write:
+        if handler.requires_write or draft_write or handler.name == "list_reviews":
             with vault._wiki_source_read_lock():
                 binding, arguments = _bind(vault, handler.name, arguments, project_id)
+    with _activate(binding):
+        yield arguments
+
+
+@contextmanager
+def for_promotion(root, project_id, scope):
+    """Restore a review's parent while the owner holds the canonical lock."""
+    if not project_id:
+        yield
+        return
+    project, catalog = _project(root, project_id)
+    if not scope or scope == "global":
+        scope = _primary_scope(project)
+    binding = Binding(project_id, scope, (), False)
+    binding.validate(root, project, catalog)
+    with _activate(binding):
+        yield
+
+
+@contextmanager
+def _activate(binding):
     token = _CURRENT.set(binding)
     try:
-        yield arguments
+        yield
     finally:
         _CURRENT.reset(token)

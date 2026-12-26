@@ -28,6 +28,11 @@ class CaptureEvidenceContext:
     refresh_embeddings: Callable
 
 
+def caller_provenance(value):
+    """Keep server-assigned ownership out of caller claims and classifier prompts."""
+    return {key: item for key, item in value["caller_context"].items() if key != "approved_project_id"}
+
+
 def payload(request, references):
     value = {
         'schema': 'capture-evidence-v1',

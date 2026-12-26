@@ -7,7 +7,7 @@ from typing import Any
 from .review_context import ReviewContext
 from datetime import datetime, timezone
 from pathlib import Path
-from . import reviews
+from . import project_writes, reviews
 from .memory_capture import PAGE_TYPES
 from .capture_service import PRIVACY_LEVELS
 from .file_rollback import snapshot_files, rollback_files
@@ -20,6 +20,8 @@ class ReviewService:
     context: ReviewContext
 
     def append_entry(self, title: str, content: str, privacy: str) -> dict[str, str]:
+        binding = project_writes.check_locked(self.context.root)
+        project = reviews.project_line(binding.project_id if binding else "")
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         heading = f"[{now}] {title}"
         review_id = reviews.review_id_for_entry(heading, content, privacy)
@@ -36,6 +38,7 @@ class ReviewService:
                 "\n"
                 f"## {heading}\n\n"
                 f"- Review ID: {review_id}\n"
+                f"{project}"
                 "- Status: unresolved\n"
                 f"- Privacy: {privacy}\n"
                 f"- Context: {context}\n"
@@ -81,6 +84,7 @@ class ReviewService:
             # Keep the full decision with the original access label. Avoid copying
             # sensitive titles and reasons into log entries, history and commit names.
             item = reviews.review_items(block["text"], default_status="unresolved")[0]
+            project = reviews.project_line(reviews.review_project(block["text"]))
             private = item["privacy"] == "sensitive"
             label = f"Sensitive review {block['review_id']}" if private else title
             summary = "See original sensitive review." if private else resolution
@@ -106,6 +110,7 @@ class ReviewService:
                         "\n"
                         f"## [{now}] {label}\n\n"
                         f"- Review ID: {block['review_id']}\n"
+                        f"{project}"
                         f"{privacy_line}"
                         f"- Resolved by: {resolved_by}\n"
                         f"- Resolution: {summary}\n"
@@ -138,6 +143,7 @@ class ReviewService:
         with self.context.canonical_mutation():
             block = self.context.find_review_block(title, review_id)
             provenance = self.context.review_provenance(block["text"])
+            project_id = reviews.review_project(block["text"])
             from .capture_review_promotion import capture_promotion_provenance
             capture_provenance = capture_promotion_provenance(
                 self.context.root, block["text"], content=content, privacy=privacy,
@@ -183,29 +189,30 @@ class ReviewService:
                 ],
             )
             try:
-                memory = self.context.save_memory(
-                    title=title,
-                    content=memory_content,
-                    page_type=page_type,
-                    privacy=privacy,
-                    status=status,
-                    confidence=confidence,
-                    review_required=False,
-                    sources=["reviews/inbox.md", *original_sources],
-                    speaker=provenance.get("speaker", "user"),
-                    speaker_role=provenance.get("speaker_role", "owner"),
-                    scope=provenance.get("scope", "global"),
-                    observed_at=provenance.get("observed_at", ""),
-                    valid_from=provenance.get("valid_from", ""),
-                    valid_until=provenance.get("valid_until", ""),
-                    trust_zone="reviewed" if ingested_source and capture_provenance is None else provenance.get("trust_zone", ""),
-                    retention=provenance.get("retention", ""),
-                    lineage_parent=provenance.get("lineage_parent", ""),
-                    source_uri=provenance.get("source_uri", ""),
-                    force_unique=True,
-                    _defer_commit=True,
-                    **({"_preserve_unknown_observed_at": True} if capture_provenance is not None else {}),
-                )
+                with project_writes.for_promotion(self.context.root, project_id, provenance.get("scope")):
+                    memory = self.context.save_memory(
+                        title=title,
+                        content=memory_content,
+                        page_type=page_type,
+                        privacy=privacy,
+                        status=status,
+                        confidence=confidence,
+                        review_required=False,
+                        sources=["reviews/inbox.md", *original_sources],
+                        speaker=provenance.get("speaker", "user"),
+                        speaker_role=provenance.get("speaker_role", "owner"),
+                        scope=provenance.get("scope", "global"),
+                        observed_at=provenance.get("observed_at", ""),
+                        valid_from=provenance.get("valid_from", ""),
+                        valid_until=provenance.get("valid_until", ""),
+                        trust_zone="reviewed" if ingested_source and capture_provenance is None else provenance.get("trust_zone", ""),
+                        retention=provenance.get("retention", ""),
+                        lineage_parent=provenance.get("lineage_parent", ""),
+                        source_uri=provenance.get("source_uri", ""),
+                        force_unique=True,
+                        _defer_commit=True,
+                        **({"_preserve_unknown_observed_at": True} if capture_provenance is not None else {}),
+                    )
                 memory_path = memory["path"]
                 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 text = inbox.read_text(encoding="utf-8")
@@ -223,6 +230,7 @@ class ReviewService:
                         "\n"
                         f"## [{now}] {title}\n\n"
                         f"- Review ID: {block['review_id']}\n"
+                        f"{reviews.project_line(project_id)}"
                         "- Resolution: promoted to memory\n"
                         f"- Memory: `{memory_path}`\n"
                     )

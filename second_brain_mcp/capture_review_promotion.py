@@ -14,7 +14,7 @@ from .capture_evidence import CONTEXT_FIELDS, _page, payload
 from .capture_service import _validate_request
 from .frontmatter import yaml_scalar
 from .memory_capture import CaptureRequest
-from .reviews import review_items
+from .reviews import review_items, review_project
 from .source_connections import parse_raw_source
 
 
@@ -72,7 +72,12 @@ def _bound_provenance(root, block, privacy):
     if not isinstance(value, dict) or set(value) != {'schema', 'input', 'caller_context', 'provenance', 'interpretation'}:
         raise ValueError('invalid payload schema')
     context, original, refs = value['caller_context'], value['input'], value['provenance']
-    if (not isinstance(context, dict) or set(context) != set(CONTEXT_FIELDS) | {'purpose'}
+    project_id = review_project(block)
+    expected_fields = set(CONTEXT_FIELDS) | {'purpose'}
+    if project_id:
+        expected_fields.add('approved_project_id')
+    if (not isinstance(context, dict) or set(context) != expected_fields
+            or context.get('approved_project_id', '') != project_id
             or not isinstance(original, dict) or set(original) != {'content', 'intent'}
             or not isinstance(refs, dict) or set(refs) != {'paths', 'uris'}
             or any(not isinstance(v, list) or any(not isinstance(s, str) for s in v) for v in refs.values())

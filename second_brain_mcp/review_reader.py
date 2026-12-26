@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 from .review_context import ReviewReadContext
 import re
-from . import reviews
+from . import project_writes, reviews
 from .review_pagination import fingerprint_review_queue, paginate_reviews
 
 
@@ -34,12 +34,18 @@ class ReviewReader:
         # Match canonical writers' lock order while taking a coherent queue snapshot.
         with self.context.read_snapshot():
             with self.context.mutation():
+                binding = project_writes.check_locked(self.context.root)
                 inbox_path = self.context.safe_path("reviews/inbox.md", must_exist=False)
                 resolved_path = self.context.safe_path("reviews/resolved.md", must_exist=False)
                 inbox_bytes = inbox_path.read_bytes() if inbox_path.exists() else b""
                 resolved_bytes = resolved_path.read_bytes() if resolved_path.exists() else b""
                 from .review_archive import read_archives
                 archived_bytes = read_archives(self.context.root)
+        if binding:
+            filters["project_id"] = binding.project_id
+            inbox_bytes = reviews.project_blocks(inbox_bytes, binding.project_id)
+            resolved_bytes = reviews.project_blocks(resolved_bytes, binding.project_id)
+            archived_bytes = reviews.project_blocks(archived_bytes, binding.project_id)
         inbox = inbox_bytes.decode("utf-8")
         resolved = resolved_bytes.decode("utf-8")
         items = []

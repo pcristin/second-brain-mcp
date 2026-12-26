@@ -281,14 +281,19 @@ and static clients keep their existing permissions.
   destination is rejected.
 - Updating, retracting, restoring or forgetting a note requires that it
   belong exclusively to the approved project. An older page without
-  membership fields qualifies only if its scope identifies that project
-  unambiguously. Shared pages, project definitions, malformed memberships
+  `project_memberships_json` qualifies only if its scope identifies that
+  project unambiguously and any standalone `project_id` agrees. Shared
+  pages, project definitions, empty or malformed membership lists
   and mixed-project updates are rejected. `allow_cross_scope` cannot
   override ownership. Existing hash, protection and confirmation checks
   still apply.
 - Standalone tasks and personal records use the project's unique primary
   scope. A task attached to a note follows that note's membership.
-- Project connections cannot register projects, operate the shared review
+- Source ingestion, concept drafts and captures can request review. This
+  includes automatic review of sensitive captures. `list_reviews` shows
+  only entries marked for the approved project, including raw results.
+  When an owner promotes an entry, the new note keeps that project.
+- Project connections cannot register projects, administer the review
   queue, apply triage or gardening, consolidate pages, undo operations,
   or ingest and replay connector events. Use an unrestricted owner
   connection for those operations.

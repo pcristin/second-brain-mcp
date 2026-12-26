@@ -168,6 +168,83 @@ class ProjectWriteTests(unittest.TestCase):
         self.page("pine", "Cedar", entity_kind="project_definition", project_id=PINE)
         self.denied("manage_record", create)
 
+    def test_capture_parent_is_not_caller_provenance_or_sent_to_classifier(self):
+        from datetime import datetime, timedelta, timezone
+        from second_brain_mcp.attributed_capture_recall import attributed_capture_context
+        from second_brain_mcp.capture_taxonomy import process_capture_taxonomy
+        from second_brain_mcp.triage_config import TriageConfig
+        from tests.test_capture_taxonomy import Client, Store
+        capture = self.ok("capture_memory", {"purpose": "record", "content": "Fresh apricots."})
+        reports, _ = attributed_capture_context(self.root, "apricots")
+        self.assertEqual([r["path"] for r in reports], [capture["path"]])
+        self.assertNotIn("approved_project_id", reports[0]["provenance"])
+        client = Client()
+        vault = Vault(self.root, write_enabled=True, triage_config=TriageConfig(enabled=True, mode="automatic"))
+        process_capture_taxonomy(vault, Store(), client, lambda: datetime.now(timezone.utc) + timedelta(seconds=1))
+        self.assertNotIn("approved_project_id", client.calls[0][0]["provenance"])
+
+    def test_direct_id_does_not_replace_legacy_scope_or_repair_empty_memberships(self):
+        self.page("direct", "Pine", project_id=CEDAR)
+        self.page("conflict", "Cedar", project_id=PINE)
+        self.page("empty", "Cedar", [], project_id=CEDAR)
+        for name in ("direct", "conflict", "empty"):
+            with self.subTest(name=name):
+                self.denied("retract_memory", {"path": f"wiki/{name}.md", "reason": "Test"})
+
+    def test_locked_record_denial_does_not_initialize_private_storage(self):
+        from second_brain_mcp import project_writes, task_store
+        initial = project_writes._project(self.root, CEDAR)
+        with patch.object(project_writes, "_project", side_effect=[initial, project_writes.ProjectWriteDenied()]):
+            self.denied("manage_record", {"action": "create", "operation_id": "note", "kind": "decision",
+                                           "name": "Orchid", "value": "Blue"})
+        self.assertFalse((self.root / task_store.DB_REL).exists())
+
+    def test_review_listing_filters_history_raw_and_ids_before_pagination(self):
+        self.vault.append_review("Other", f"Plain text\n- Project ID: {CEDAR}")
+        self.ok("ingest_source", {"title": "Pine source", "content": "Details."}, PINE)
+        self.ok("ingest_source", {"title": "Cedar source", "content": "Details."})
+        self.ok("capture_memory", {"purpose": "record", "content": "Review me.", "privacy": "sensitive"})
+        page = self.ok("list_reviews", {"limit": 1, "include_raw": True})
+        self.assertEqual(page["total"], 2)
+        self.assertNotIn("Pine source", page["inbox"])
+        self.assertNotIn("Other", page["inbox"])
+        self.assertIn("Cedar source", page["inbox"])
+        self.assertTrue(page["next_cursor"])
+        self.assertTrue(self.run_tool("list_reviews", {"cursor": page["next_cursor"]}, PINE).is_error)
+        rid = page["items"][0]["review_id"]
+        self.assertEqual(self.ok("list_reviews", {"review_id": rid}, PINE)["total"], 0)
+        self.assertEqual(self.ok("list_reviews", {}, None)["total"], 4)
+        memory = self.vault.promote_review_to_memory(title="Cedar source", page_type="source", content="Approved.")
+        self.assert_link(memory["memory_path"])
+        self.assertEqual(self.meta(memory["memory_path"])["scope"], "Cedar")
+        history = {"include_raw": True, "status": "resolved"}
+        self.assertEqual(self.ok("list_reviews", history)["total"], 1)
+        self.assertNotIn("Cedar source", json.dumps(self.ok("list_reviews", history, PINE)))
+
+    def test_routed_concept_review_is_bound(self):
+        from tests.test_vault_concepts_evals import FakeOpenAIClient
+        self.executor = ToolExecutor(Vault(self.root, write_enabled=True, openai_enabled=True,
+                                           openai_client=FakeOpenAIClient()))
+        self.ok("draft_concepts_from_source", {"content": "Alpha concept.", "route": "review"})
+        self.assertEqual(self.ok("list_reviews", {})["total"], 1)
+        self.assertEqual(self.ok("list_reviews", {}, PINE)["total"], 0)
+
+    def test_owner_promotes_bound_capture_without_losing_or_changing_parent(self):
+        args = {"purpose": "request_review", "content": "Water regularly.", "scope": "Plant care"}
+        self.ok("capture_memory", args)
+        item, = self.ok("list_reviews", {})["items"]
+        self.assertEqual(self.ok("list_reviews", {}, PINE)["total"], 0)
+        inbox = self.root / "reviews/inbox.md"
+        original = inbox.read_text()
+        inbox.write_text(original.replace(CEDAR, PINE))
+        with self.assertRaises(ValueError):
+            self.vault.promote_review_to_memory(title=item["title"], content="Approved watering plan.")
+        inbox.write_text(original)
+        result = self.vault.promote_review_to_memory(title=item["title"], content="Approved watering plan.")
+        self.assert_link(result["memory_path"])
+        self.assertEqual(self.meta(result["memory_path"])["scope"], "Plant care")
+        self.assertEqual(self.ok("capture_memory", args)["requested_action"]["status"], "resolved")
+
     def test_tasks_require_project_scope_or_a_verified_project_page(self):
         create = {"basis": "user_request", "action": "create", "operation_id": "task1", "text": "Buy pots"}
         self.denied("manage_task", {**create, "scope": "Pine"})

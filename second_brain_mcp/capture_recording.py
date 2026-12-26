@@ -4,7 +4,8 @@ No generated draft becomes a canonical assertion. Raw evidence stays untrusted;
 normal recall may expose it only through its attributed, non-verification channel.
 """
 from datetime import datetime, timezone
-from .reviews import review_items, review_id_for_entry
+from .reviews import project_line, review_items, review_id_for_entry
+from .project_writes import check_locked
 from .triage_save_events import git_bytes, head_revision
 from .trust_policy import PROTECTED_TYPES
 from .memory_operations import FileChange, apply_operation
@@ -25,6 +26,10 @@ def _requested_review(vault, request, evidence, kind):
         'Read the full original and intent before deciding. No factual claim is verified.'
     )
     with vault._canonical_mutation_lock():
+        binding = check_locked(vault.root)
+        project_id = binding.project_id if binding else ""
+        if request.approved_project_id != project_id:
+            raise ValueError("capture review project changed")
         inbox = vault.root / 'reviews/inbox.md'
         if inbox.exists():
             raw = inbox.read_bytes()
@@ -44,6 +49,7 @@ def _requested_review(vault, request, evidence, kind):
         review_id = review_id_for_entry(heading, content, request.privacy)
         context = content.rstrip().replace('\n', '\n  ')
         entry = (f'\n## {heading}\n\n- Review ID: {review_id}\n'
+                 f'{project_line(project_id)}'
                  f'- Status: unresolved\n- Privacy: {request.privacy}\n- Context: {context}\n')
         log = (f'\n## [{now}] review | {title}\n\n- Updated: `reviews/inbox.md`\n'
                '- Notes: saved through second-brain MCP.\n')

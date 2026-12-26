@@ -20,7 +20,7 @@ import time
 from types import SimpleNamespace
 
 from .attributed_source_files import SourceFileReader
-from .capture_evidence import _page, _screen_strings
+from .capture_evidence import _page, _screen_strings, caller_provenance
 from .frontmatter import yaml_scalar
 from .source_connections import parse_raw_source
 from .trust_policy import PROTECTED_TYPES
@@ -291,7 +291,7 @@ def attributed_capture_context(root: Path, query: str, *, limit=10, scope=None, 
                     'payload_sha256':document.content_sha256, 'original_excerpt':excerpt,
                     'excerpt_start':start, 'excerpt_end':start+len(excerpt),
                     'original_characters':len(content), 'excerpt_complete':len(excerpt)==len(content),
-                    'provenance':value['caller_context'], 'source_references':value['provenance'],
+                    'provenance':caller_provenance(value), 'source_references':value['provenance'],
                     'first_retained_at':document.metadata['first_retained_at'],
                     'categories':taxonomy.get('categories',[]), 'tags':taxonomy.get('tags',[]),
                     'rank_signals':(['lexical'] if matching else [])+(['taxonomy'] if taxonomy_score else []),
