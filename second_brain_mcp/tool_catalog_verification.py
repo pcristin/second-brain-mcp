@@ -12,6 +12,7 @@ LOCAL_REVIEW_SCHEMA = {
             "properties": {
                 **FILTER_PROPERTIES,
                 "scope": {"type":"string"},
+                "project": {"type":"string"},
                 "query": {"type": "string"},
                 "as_of": {"type": "string"},
                 "page_types": {"type": "array", "items": {"type": "string"}},

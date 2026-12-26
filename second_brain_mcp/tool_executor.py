@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .metrics import record_metric
+from .client_project import SCOPED_READS, WIKI_TOOLS, apply_default
 from .security_audit import REQUEST_CONTEXT, append_security_event
 from .recall_diagnostics import capture_recall_diagnostics, current_recall_diagnostic_trace
 from .release_identity import current_release_id
@@ -70,7 +71,10 @@ for _filter_tool in FILTER_TOOLS:
         'tags must be a list containing at most 16 catalog tags',
         'tags must contain known nonblank catalog tags',
     })
-PUBLIC_WRITE_VALIDATION_ERRORS['recall_context'] |= {"project must identify one registered project"}
+for _tool in WIKI_TOOLS | SCOPED_READS:
+    PUBLIC_WRITE_VALIDATION_ERRORS[_tool] = PUBLIC_WRITE_VALIDATION_ERRORS.get(_tool, frozenset()) | {
+        "project must identify one registered project"
+    }
 PUBLIC_WRITE_VALIDATION_ERRORS['get_memory_catalog'] = frozenset({
     'category must be a known nonblank catalog category',
     'query must be a string of at most 2000 characters',
@@ -139,17 +143,19 @@ class ToolExecutor:
         self,
         name: str,
         arguments: dict[str, Any],
+        *,
+        default_project: str | None = None,
     ) -> ToolExecutionResult:
         context = {**(REQUEST_CONTEXT.get() or {"transport": "unknown"}),
                    "tool_call_id": uuid.uuid4().hex}
         token = REQUEST_CONTEXT.set(context)
         try:
             with capture_recall_diagnostics():
-                return self._execute(name, arguments)
+                return self._execute(name, arguments, default_project)
         finally:
             REQUEST_CONTEXT.reset(token)
 
-    def _execute(self, name: str, arguments: dict[str, Any]) -> ToolExecutionResult:
+    def _execute(self, name: str, arguments: dict[str, Any], default_project=None) -> ToolExecutionResult:
         started = time.monotonic()
         name = str(name or "")
         arguments = arguments or {}
@@ -215,7 +221,8 @@ class ToolExecutor:
                     f"invalid tool arguments: {safe_detail}"
                 ) from exc
             failure_stage = "handler"
-            result = normalize_tool_result(name, handler.invoke(arguments))
+            options = apply_default(self.vault, name, arguments, default_project) if default_project else arguments
+            result = normalize_tool_result(name, handler.invoke(options))
             failure_stage = "output_validation"
             try:
                 validate_schema(result, self.tool_schemas[name]["outputSchema"])

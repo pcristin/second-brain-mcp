@@ -126,7 +126,7 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
         with self.store.transaction() as db:
             return self.store.get(db, "pending", digest(browser_token))
 
-    def approve(self, request_id):
+    def approve(self, request_id, *, select_project=None):
         if len(request_id) != 16 or any(c not in "0123456789abcdef" for c in request_id):
             raise ValueError("Invalid pairing request ID")
         with self.store.transaction() as db:
@@ -143,11 +143,17 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
             client = self.store.get(db, "client", data["client_id"])
             if not client:
                 raise ValueError("OAuth client registration expired; start linking again")
+            # Only the local owner can supply a project. A registration and a
+            # callback can both be shared by multiple independent grants.
+            project_id = select_project(data["params"]["redirect_uri"]) if select_project else None
+            if project_id:
+                data["project_id"] = project_id
             self.store.put(db, "client", data["client_id"], client, time.time() + 365 * 86400)
             data["status"] = "approved"
             self.store.put(db, "pending", key, data, data["expires"])
             db.execute("UPDATE enrollment SET open_until=0 WHERE id=1")
             db.execute("DELETE FROM records WHERE kind='pending' AND key!=?", (key,))
+        return project_id
 
     def complete(self, browser_token):
         with self.store.transaction() as db:
@@ -164,7 +170,10 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
                 redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly,
                 resource=self.resource,
             )
-            self.store.put(db, "code", record.code, record.model_dump(mode="json"), record.expires_at)
+            payload = record.model_dump(mode="json")
+            if "project_id" in data:
+                payload["project_id"] = data["project_id"]
+            self.store.put(db, "code", record.code, payload, record.expires_at)
         return construct_redirect_uri(str(params.redirect_uri), code=code, state=params.state, iss=self.issuer)
 
     async def load_authorization_code(self, client, authorization_code):
@@ -174,16 +183,18 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
             return None
         return AuthorizationCode.model_validate(data)
 
-    def _issue(self, db, client_id, scopes, family):
+    def _issue(self, db, client_id, scopes, family, project_id=None):
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = int(time.time())
+        project = {"project_id": project_id} if project_id else {}
         record = AccessToken(token=digest(access), client_id=client_id, scopes=scopes,
                              expires_at=now + ACCESS_TTL, resource=self.resource,
-                             subject="owner", claims={"iss": self.issuer})
+                             subject="owner", claims={"iss": self.issuer, **project})
         renewal = RefreshToken(token=digest(refresh), client_id=client_id, scopes=scopes,
                                expires_at=now + REFRESH_TTL, subject="owner")
         self.store.put(db, "access", record.token, record.model_dump(mode="json"), record.expires_at, family)
-        self.store.put(db, "refresh", renewal.token, renewal.model_dump(mode="json"), renewal.expires_at, family)
+        self.store.put(db, "refresh", renewal.token, {**renewal.model_dump(mode="json"), **project},
+                       renewal.expires_at, family)
         return OAuthToken(access_token=access, token_type="Bearer", expires_in=ACCESS_TTL,
                           refresh_token=refresh, scope=" ".join(scopes))
 
@@ -195,7 +206,7 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
             if not code:
                 raise TokenError("invalid_grant", "Code expired or already used")
             record_grant_event(db, GrantEvent.ISSUED)
-            return self._issue(db, client.client_id, code["scopes"], secrets.token_hex(16))
+            return self._issue(db, client.client_id, code["scopes"], secrets.token_hex(16), code.get("project_id"))
 
     async def load_refresh_token(self, client, refresh_token):
         with self.store.transaction() as db:
@@ -229,7 +240,7 @@ class PersonalOAuthProvider(OAuthAuthorizationServerProvider):
                                {"client_id": client.client_id, "family": row[0]},
                                time.time() + REFRESH_TTL, row[0])
                 record_grant_event(db, GrantEvent.ROTATED)
-                result = self._issue(db, client.client_id, scopes, row[0])
+                result = self._issue(db, client.client_id, scopes, row[0], data.get("project_id"))
         if result is None:
             raise TokenError("invalid_grant", "Refresh token expired or already used")
         return result

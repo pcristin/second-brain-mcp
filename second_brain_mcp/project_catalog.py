@@ -184,7 +184,12 @@ def resolve_recall_project(root: Path, identity: str) -> tuple[str, frozenset[st
     snapshot = wiki_metadata(root)
     catalog = load_project_catalog(root, snapshot=snapshot)
     project = resolve_project_identity(identity, catalog)["project"]
-    if not project:
+    # A stored grant UUID must never start matching another project's alias.
+    try:
+        requested_id = str(uuid.UUID(identity))
+    except ValueError:
+        requested_id = None
+    if not project or (requested_id and project["project_id"] != requested_id):
         raise ValueError("project must identify one registered project")
     return project["project_id"], registered_project_paths(project, catalog, snapshot)
 

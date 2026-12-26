@@ -13,7 +13,7 @@ class AnswerService:
         query: str,
         page_types: list[str] | None = None,
         limit: int = 5,
-        *, as_of=None, category=None, tags=None, tag_match="and",
+        *, as_of=None, category=None, tags=None, tag_match="and", project=None,
     ) -> dict[str, Any]:
         from .taxonomy_filters import TaxonomyFilter
         selected = TaxonomyFilter.parse(category, tags, tag_match)
@@ -23,7 +23,10 @@ class AnswerService:
             from .temporal_selection import normalize_temporal_timestamp
             normalize_temporal_timestamp(as_of, field="as_of")
         when = {'as_of': as_of} if as_of else {}
-        pinned = FilteredWikiSnapshot.capture(self.context.verification, selected, page_types=page_types or ()) if selected.active else None
+        pinned = None
+        if selected.active or project is not None:
+            pinned = FilteredWikiSnapshot.capture(self.context.verification, selected,
+                                                  page_types=page_types or (), project=project)
         recall = self.context.recall_context(
             query=query_text,
             page_types=page_types,
