@@ -13,6 +13,23 @@ from second_brain_mcp.vault import Vault
 
 
 class LocalSetupTests(unittest.TestCase):
+    def setUp(self):
+        home = self.enterContext(TemporaryDirectory())
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SECOND_BRAIN_"))}
+        env.update(HOME=home, USERPROFILE=home, XDG_CONFIG_HOME=home)
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory sync")
+    def test_parent_sync_failure_preserves_the_published_vault(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "vault"
+            with patch("os.fsync", side_effect=OSError("disk error")), self.assertRaisesRegex(OSError, "published"):
+                initialize(path)
+            self.assertEqual(list(Path(temp).iterdir()), [path])
+            self.assertEqual(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], cwd=path), b"1\n")
+            with self.assertRaises(FileExistsError):
+                initialize(path)
+
     @unittest.skipUnless(os.name == "posix", "POSIX directory permissions")
     def test_creation_needs_only_search_permission_on_ancestors(self):
         with TemporaryDirectory() as temp:
@@ -78,7 +95,7 @@ class LocalSetupTests(unittest.TestCase):
                     self.assertEqual(list(path.iterdir()), [])
 
     def test_expanded_dangling_symlink_is_not_a_new_destination(self):
-        with TemporaryDirectory() as temp, patch.dict(os.environ, HOME=temp):
+        with TemporaryDirectory() as temp, patch.dict(os.environ, HOME=temp, USERPROFILE=temp):
             link = Path(temp) / "alias"
             target = Path(temp) / "untouched"
             link.symlink_to(target)

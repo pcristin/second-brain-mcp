@@ -51,17 +51,35 @@ def initialize(path: Path) -> Path:
     with TemporaryDirectory(prefix=".second-brain-init-", dir=root.parent) as scratch:
         staged = Path(scratch) / "vault"
         _build(staged)
-        if os.name == "nt":
-            staged.rename(root)  # On Windows rename always refuses an existing target.
-        else:
-            # Publication needs a handle to the parent, not a listing of its ancestors.
-            access = getattr(os, "O_PATH", getattr(os, "O_SEARCH", os.O_RDONLY))
-            parent_fd = os.open(root.parent, access | os.O_DIRECTORY | os.O_NOFOLLOW)
-            try:
-                _publish(parent_fd, staged.relative_to(root.parent), root.name)
-            finally:
-                os.close(parent_fd)
+        _publish_vault(staged, root)
     return root
+
+
+def _publish_vault(staged: Path, root: Path) -> None:
+    if os.name == "nt":
+        staged.rename(root)  # On Windows rename always refuses an existing target.
+        return
+    # Open just the parent. Ancestors may allow traversal but deny listings.
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        parent_fd = os.open(root.parent, os.O_RDONLY | flags)
+        can_sync = True
+    except PermissionError:
+        # A write/search-only parent allows creation, but not a syncable handle.
+        search = getattr(os, "O_PATH", getattr(os, "O_SEARCH", None))
+        if search is None:
+            raise
+        parent_fd = os.open(root.parent, search | flags)
+        can_sync = False
+    try:
+        _publish(parent_fd, staged.relative_to(root.parent), root.name)
+        if can_sync:
+            try:
+                os.fsync(parent_fd)
+            except OSError as exc:
+                raise OSError("Vault published but parent sync failed. Keep and inspect the vault.") from exc
+    finally:
+        os.close(parent_fd)
 
 
 def _build(root: Path) -> None:

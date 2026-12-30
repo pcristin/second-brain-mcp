@@ -134,7 +134,8 @@ def export_private_backup(source_dir, destination):
 
     Receipt assertions are trusted local metadata, not cryptographic signatures.
     No key is read, no decryption or network transfer is performed, and no backup
-    is pruned. The destination parent must already exist on a Linux filesystem.
+    is pruned. The destination parent must already exist on a POSIX filesystem
+    supporting exclusive directory rename (Linux renameat2 or macOS renameatx_np).
     """
     destination = Path(destination).absolute()
     if destination.name in ('', '.', '..'):

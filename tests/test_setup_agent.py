@@ -24,8 +24,13 @@ class AgentSetupTests(unittest.TestCase):
         self.addCleanup(self.work.cleanup)
         self.home = Path(self.work.name)
         self.vault = self.home / "sample space" / "vault"
+        # Direct Git and Vault calls must stay separate from both the host and
+        # the deliberately conflicting settings passed to the CLI below.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SECOND_BRAIN_"))}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.home))
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         self.env = {
-            "HOME": str(self.home), "PATH": os.environ["PATH"],
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.environ["PATH"],
             "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
             "SECOND_BRAIN_ROOT": str(self.home / "unrelated"),
             "SECOND_BRAIN_MCP_ENABLE_WRITE": "1",
