@@ -1,6 +1,7 @@
 """Synthetic installation checks. No remote services or credentials are needed."""
 import os
 from pathlib import Path
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -23,12 +24,59 @@ class LocalSetupTests(unittest.TestCase):
     def test_parent_sync_failure_preserves_the_published_vault(self):
         with TemporaryDirectory() as temp:
             path = Path(temp) / "vault"
-            with patch("os.fsync", side_effect=OSError("disk error")), self.assertRaisesRegex(OSError, "published"):
+
+            def fail_parent(fd):
+                if os.path.samestat(os.fstat(fd), path.parent.stat()):
+                    raise OSError("disk error")
+
+            with patch("os.fsync", side_effect=fail_parent), self.assertRaisesRegex(OSError, "published"):
                 initialize(path)
             self.assertEqual(list(Path(temp).iterdir()), [path])
             self.assertEqual(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], cwd=path), b"1\n")
             with self.assertRaises(FileExistsError):
                 initialize(path)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file and directory sync")
+    def test_sync_failure_in_staged_tree_leaves_requested_path_unused(self):
+        for kind in (stat.S_ISREG, stat.S_ISDIR):
+            with self.subTest(kind=kind), TemporaryDirectory() as temp:
+                path = Path(temp) / "vault"
+
+                def fail_stage(fd):
+                    self.assertFalse(path.exists())
+                    if kind(os.fstat(fd).st_mode):
+                        raise OSError("disk error")
+
+                with patch("os.fsync", side_effect=fail_stage), self.assertRaisesRegex(OSError, "disk error"):
+                    initialize(path)
+                self.assertEqual(list(path.parent.iterdir()), [])
+                self.assertEqual(initialize(path), path.resolve())
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory handles")
+    def test_swapped_ancestor_cannot_redirect_publication_or_cleanup(self):
+        with TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            ancestor = base / "original"
+            path = ancestor / "parent" / "vault"
+            moved = base / "moved"
+            other = base / "other"
+            run = subprocess.run
+
+            def swap(cmd, **kwargs):
+                result = run(cmd, **kwargs)
+                if cmd[:2] == ["git", "commit"]:
+                    replacement = other / Path(kwargs["cwd"]).resolve().relative_to(ancestor)
+                    replacement.mkdir(parents=True)
+                    (replacement / "note").write_text("keep")
+                    ancestor.rename(moved)
+                    ancestor.symlink_to(other, target_is_directory=True)
+                return result
+
+            with patch("subprocess.run", side_effect=swap), self.assertRaises(OSError):
+                initialize(path)
+            self.assertFalse(path.exists())
+            self.assertEqual(list((moved / "parent").iterdir()), [])
+            self.assertEqual([p.read_text() for p in other.rglob("note")], ["keep"])
 
     @unittest.skipUnless(os.name == "posix", "POSIX directory permissions")
     def test_creation_needs_only_search_permission_on_ancestors(self):

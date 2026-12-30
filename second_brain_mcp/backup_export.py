@@ -21,12 +21,13 @@ BLOCK_SIZE = 1024 * 1024
 
 
 @contextmanager
-def _directory(path):
+def _directory(path, *, search_only=False):
     """Open each path component without following any symlinks."""
     path = Path(path).absolute()
     if '..' in path.parts:
         raise ValueError('directory paths must not contain parent traversal')
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    access = getattr(os, 'O_PATH', getattr(os, 'O_SEARCH', os.O_RDONLY)) if search_only else os.O_RDONLY
+    flags = access | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open('/', flags)
     try:
         for part in path.parts[1:]:
