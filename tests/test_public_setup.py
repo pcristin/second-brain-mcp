@@ -13,6 +13,19 @@ from second_brain_mcp.vault import Vault
 
 
 class LocalSetupTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX directory permissions")
+    def test_creation_needs_only_search_permission_on_ancestors(self):
+        with TemporaryDirectory() as temp:
+            ancestor = Path(temp) / "shared"
+            parent = ancestor / "mine"
+            parent.mkdir(parents=True)
+            ancestor.chmod(0o100)
+            try:
+                path = initialize(parent / "vault")
+                self.assertTrue((path / ".git/HEAD").is_file())
+            finally:
+                ancestor.chmod(0o700)
+
     def test_failed_or_interrupted_git_commit_can_retry_the_same_path(self):
         run = subprocess.run
         for failure in (subprocess.CalledProcessError(1, ["git", "commit"]), KeyboardInterrupt()):

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 APPLICATION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APPLICATION))
-from second_brain_mcp.backup_export import _directory, _publish
+from second_brain_mcp.backup_export import _publish
 from second_brain_mcp.runtime_config import vault_root
 
 
@@ -54,8 +54,13 @@ def initialize(path: Path) -> Path:
         if os.name == "nt":
             staged.rename(root)  # On Windows rename always refuses an existing target.
         else:
-            with _directory(root.parent) as parent_fd:
+            # Publication needs a handle to the parent, not a listing of its ancestors.
+            access = getattr(os, "O_PATH", getattr(os, "O_SEARCH", os.O_RDONLY))
+            parent_fd = os.open(root.parent, access | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
                 _publish(parent_fd, staged.relative_to(root.parent), root.name)
+            finally:
+                os.close(parent_fd)
     return root
 
 
