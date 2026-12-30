@@ -1,5 +1,6 @@
 """Isolated checks for the multi-client setup and stdio transport."""
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from scripts import setup_agent as agent
+from second_brain_mcp.vault import Vault
 
 
 class AgentSetupTests(unittest.TestCase):
@@ -22,8 +24,13 @@ class AgentSetupTests(unittest.TestCase):
         self.addCleanup(self.work.cleanup)
         self.home = Path(self.work.name)
         self.vault = self.home / "sample space" / "vault"
+        # Direct Git and Vault calls must stay separate from both the host and
+        # the deliberately conflicting settings passed to the CLI below.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SECOND_BRAIN_"))}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.home))
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         self.env = {
-            "HOME": str(self.home), "PATH": os.environ["PATH"],
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.environ["PATH"],
             "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
             "SECOND_BRAIN_ROOT": str(self.home / "unrelated"),
             "SECOND_BRAIN_MCP_ENABLE_WRITE": "1",
@@ -49,6 +56,27 @@ class AgentSetupTests(unittest.TestCase):
         self.assertIn("Temporary vault removed", result.stdout)
         self.assertFalse((self.home / ".local").exists())
         self.assertFalse((self.home / ".codex").exists())
+
+    def test_missing_git_then_retry_and_recall_read_only(self):
+        root = self.home / "Moon garden 月"
+        args = ("setup", "--vault", str(root))
+        with patch.dict(self.env, PATH=str(self.home)):
+            failed = self.cli(*args, success=False)
+        self.assertIn("git", failed.stderr.lower())
+        self.assertFalse(failed.stdout)
+        self.assertFalse(root.exists())
+        result = self.cli(*args)
+        entry = json.loads(result.stdout)["mcpServers"][agent.NAME]
+        self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=root), b"")
+        self.assertEqual(subprocess.check_output(["git", "remote"], cwd=root), b"")
+
+        saved = Vault(root, write_enabled=True).save_memory(
+            title=agent.TITLE, content=agent.DECISION, page_type="decision",
+        )
+        cmd = [entry["command"], *entry["args"]]
+        digest = asyncio.run(agent.probe(cmd, write=False, sample=saved["path"]))
+        self.assertEqual(digest, hashlib.sha256((root / saved["path"]).read_bytes()).hexdigest())
 
     def test_generated_config_starts_a_read_only_server_from_another_directory(self):
         result = self.cli("setup", "--vault", str(self.vault), "--client", "cursor")
@@ -99,6 +127,19 @@ class AgentSetupTests(unittest.TestCase):
         result = self.cli("setup", success=False)
         self.assertIn("--vault", result.stderr)
         self.assertFalse(result.stdout)
+
+    def test_setup_refuses_a_partial_vault_from_an_earlier_install(self):
+        # A failed initial commit used to leave all the expected paths in place.
+        wiki = self.vault / "wiki"
+        wiki.mkdir(parents=True)
+        for name in ("index.md", "log.md"):
+            (wiki / name).write_text("keep")
+        subprocess.run(["git", "init", "-q"], cwd=self.vault, check=True)
+        result = self.cli("setup", "--vault", str(self.vault), success=False)
+        self.assertFalse(result.stdout)
+        self.assertIn("commit", result.stderr)
+        self.assertIn("--vault", result.stderr)
+        self.assertEqual((wiki / "index.md").read_text(), "keep")
 
     def test_all_client_shapes_keep_command_and_arguments_separate(self):
         cmd = agent.command(self.vault, write=True)

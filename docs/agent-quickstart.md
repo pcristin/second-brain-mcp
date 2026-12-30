@@ -86,6 +86,24 @@ that name exists, review it before changing anything. A client that can run the
 command can read your vault. It may share returned text with its own model
 provider even when the server runs locally.
 
+### Retry an interrupted setup
+
+Both setup commands build a new vault in a private folder next to the
+requested path. The final directory appears only after Git commits the
+initial wiki. If Git is missing, install it and check `git --version`.
+If the requested path is still unused, rerun the same command. A hard
+stop can leave a temporary `.second-brain-init-*` folder. You can leave
+it in place. A retry starts fresh.
+
+If the path already exists, keep it intact. Setup may have finished creating
+the vault before the client connected. Inspect the files and check
+`git -C "/path/to/vault" --git-dir=.git log -1` locally, substituting the
+actual directory. For a vault you recognize with a valid commit,
+use `setup --vault PATH` or skip initialization for HTTP. If the commit
+is missing or you are unsure, choose a new directory with `--vault`
+for client setup or `--root` for `init_vault.py`. For HTTP, also set
+`SECOND_BRAIN_ROOT` to the new location.
+
 ### Optional CLI registration
 
 For Codex, Claude Code or Gemini CLI, install the desired client first.

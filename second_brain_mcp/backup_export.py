@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import sys
 import uuid
 
 
@@ -20,12 +21,13 @@ BLOCK_SIZE = 1024 * 1024
 
 
 @contextmanager
-def _directory(path):
+def _directory(path, *, search_only=False):
     """Open each path component without following any symlinks."""
     path = Path(path).absolute()
     if '..' in path.parts:
         raise ValueError('directory paths must not contain parent traversal')
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    access = getattr(os, 'O_PATH', getattr(os, 'O_SEARCH', os.O_RDONLY)) if search_only else os.O_RDONLY
+    flags = access | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open('/', flags)
     try:
         for part in path.parts[1:]:
@@ -112,14 +114,20 @@ def _unchanged(handle, directory_fd, name, before):
         raise ValueError('backup input changed during export')
 
 
-def _publish(directory_fd, staging, destination):
-    """Linux renameat2 prevents replacing even a concurrently created empty dir."""
-    rename = getattr(ctypes.CDLL(None, use_errno=True), 'renameat2', None)
+def _publish(directory_fd, staging, destination, *, source_fd=None):
+    """Publish a directory without replacing even a concurrently created empty dir."""
+    if sys.platform == 'darwin':
+        operation, flags = 'renameatx_np', 4  # RENAME_EXCL
+    else:
+        operation, flags = 'renameat2', 1  # RENAME_NOREPLACE
+    rename = getattr(ctypes.CDLL(None, use_errno=True), operation, None)
     if rename is None:
-        raise OSError('atomic no-replace export requires Linux renameat2')
+        raise OSError(f'Atomic directory creation requires {operation} on this system.')
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     rename.restype = ctypes.c_int
-    if rename(directory_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), 1):
+    if source_fd is None:
+        source_fd = directory_fd
+    if rename(source_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), flags):
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error))
 
@@ -129,7 +137,8 @@ def export_private_backup(source_dir, destination):
 
     Receipt assertions are trusted local metadata, not cryptographic signatures.
     No key is read, no decryption or network transfer is performed, and no backup
-    is pruned. The destination parent must already exist on a Linux filesystem.
+    is pruned. The destination parent must already exist on a POSIX filesystem
+    supporting exclusive directory rename (Linux renameat2 or macOS renameatx_np).
     """
     destination = Path(destination).absolute()
     if destination.name in ('', '.', '..'):
