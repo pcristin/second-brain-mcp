@@ -114,7 +114,7 @@ def _unchanged(handle, directory_fd, name, before):
         raise ValueError('backup input changed during export')
 
 
-def _publish(directory_fd, staging, destination):
+def _publish(directory_fd, staging, destination, *, source_fd=None):
     """Publish a directory without replacing even a concurrently created empty dir."""
     if sys.platform == 'darwin':
         operation, flags = 'renameatx_np', 4  # RENAME_EXCL
@@ -125,7 +125,9 @@ def _publish(directory_fd, staging, destination):
         raise OSError(f'Atomic directory creation requires {operation} on this system.')
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     rename.restype = ctypes.c_int
-    if rename(directory_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), flags):
+    if source_fd is None:
+        source_fd = directory_fd
+    if rename(source_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), flags):
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error))
 

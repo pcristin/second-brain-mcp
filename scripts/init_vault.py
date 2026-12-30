@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create a private, separate Git vault, leaving existing locations untouched."""
 import argparse
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
@@ -61,36 +62,79 @@ def initialize(path: Path) -> Path:
     return root
 
 
-def _initialize_at(parent_fd: int, root: Path) -> None:
-    # Anchor creation, publication and cleanup to the same directory, even if
-    # another process moves it or replaces an ancestor with a symlink.
+def _matches(parent_fd: int, name: str, fd: int) -> bool:
+    try:
+        entry = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return os.path.samestat(entry, os.fstat(fd))
+
+
+@contextmanager
+def _scratch(parent_fd: int):
+    # The rename source lives *inside* this private directory. Moving its
+    # public name cannot substitute a different source or redirect cleanup.
     name = ".second-brain-init-" + uuid4().hex
     os.mkdir(name, mode=0o700, dir_fd=parent_fd)
-    staged_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
-
-    def still_ours():
-        try:
-            entry = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-        except FileNotFoundError:
-            return False
-        return os.path.samestat(entry, os.fstat(staged_fd))
-
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
     try:
-        # Linux lets Git and the seed writers work from the open directory.
-        handle = Path(f"/proc/self/fd/{staged_fd}")
-        _build(handle if handle.is_dir() else root.parent / name)
-        _sync_tree(staged_fd)
-        with _directory(root.parent, search_only=True) as current:
-            if not os.path.samestat(os.fstat(current), os.fstat(parent_fd)) or not still_ours():
-                raise OSError("Vault location changed during setup. Check the path and retry.")
-        _publish(parent_fd, name, root.name)
-    except BaseException:
-        if still_ours():
-            shutil.rmtree(name, dir_fd=parent_fd)
-        raise
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise PermissionError("Expected private staging storage.")
+        try:
+            yield fd
+        finally:
+            if _matches(parent_fd, name, fd) and not os.listdir(fd):
+                os.rmdir(name, dir_fd=parent_fd)
     finally:
-        os.close(staged_fd)
+        os.close(fd)
 
+
+def _initialize_at(parent_fd: int, root: Path) -> None:
+    with _scratch(parent_fd) as scratch:
+        os.mkdir("vault", mode=0o700, dir_fd=scratch)
+        staged = os.open("vault", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=scratch)
+        try:
+            _build_at(staged)
+            _sync_tree(staged)
+            with _directory(root.parent, search_only=True) as current:
+                if not os.path.samestat(os.fstat(current), os.fstat(parent_fd)):
+                    raise OSError("Vault location changed during setup. Check the path and retry.")
+            if not _matches(scratch, "vault", staged):
+                raise OSError("Staged vault changed during setup.")
+            _publish(parent_fd, "vault", root.name, source_fd=scratch)
+            if not _matches(parent_fd, root.name, staged):
+                raise OSError("Vault changed after publication. Keep and inspect the destination.")
+            _sync_parent(parent_fd)
+        finally:
+            try:
+                if _matches(scratch, "vault", staged):
+                    shutil.rmtree("vault", dir_fd=scratch)
+            finally:
+                os.close(staged)
+
+
+def _build_at(staged: int) -> None:
+    handle = Path(f"/proc/self/fd/{staged}")
+    if handle.is_dir() and os.path.samestat(handle.stat(), os.fstat(staged)):
+        _build(handle)
+        return
+    # On POSIX systems without procfs, change directory only in a child.
+    # Never look the staging directory up again by its original pathname.
+    if not shutil.which("git"):
+        raise FileNotFoundError("Could not start Git. Check your Git installation and retry.")
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c",
+         "import os, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+         "from scripts.init_vault import _build; os.fchdir(int(sys.argv[2])); _build(Path('.'))",
+         str(APPLICATION), str(staged)],
+        pass_fds=(staged,), capture_output=True,
+    )
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, "initial vault setup")
+
+
+def _sync_parent(parent_fd: int) -> None:
     try:
         sync_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=parent_fd)
     except PermissionError:
