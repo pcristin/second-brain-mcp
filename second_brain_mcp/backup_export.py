@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import sys
 import uuid
 
 
@@ -113,13 +114,17 @@ def _unchanged(handle, directory_fd, name, before):
 
 
 def _publish(directory_fd, staging, destination):
-    """Linux renameat2 prevents replacing even a concurrently created empty dir."""
-    rename = getattr(ctypes.CDLL(None, use_errno=True), 'renameat2', None)
+    """Publish a directory without replacing even a concurrently created empty dir."""
+    if sys.platform == 'darwin':
+        operation, flags = 'renameatx_np', 4  # RENAME_EXCL
+    else:
+        operation, flags = 'renameat2', 1  # RENAME_NOREPLACE
+    rename = getattr(ctypes.CDLL(None, use_errno=True), operation, None)
     if rename is None:
-        raise OSError('atomic no-replace export requires Linux renameat2')
+        raise OSError(f'Atomic directory creation requires {operation} on this system.')
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     rename.restype = ctypes.c_int
-    if rename(directory_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), 1):
+    if rename(directory_fd, os.fsencode(staging), directory_fd, os.fsencode(destination), flags):
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error))
 

@@ -1,8 +1,10 @@
 """Synthetic installation checks. No remote services or credentials are needed."""
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts.init_vault import APPLICATION, initialize
 from second_brain_mcp.native_server import NativeServerSettings
@@ -11,6 +13,67 @@ from second_brain_mcp.vault import Vault
 
 
 class LocalSetupTests(unittest.TestCase):
+    def test_failed_or_interrupted_git_commit_can_retry_the_same_path(self):
+        run = subprocess.run
+        for failure in (subprocess.CalledProcessError(1, ["git", "commit"]), KeyboardInterrupt()):
+            with self.subTest(failure=type(failure)), TemporaryDirectory() as temp:
+                path = Path(temp) / "Moon garden 月"
+
+                def fail_commit(cmd, **kwargs):
+                    if cmd[:2] == ["git", "commit"]:
+                        self.assertFalse(path.exists())
+                        raise failure
+                    return run(cmd, **kwargs)
+
+                with patch("subprocess.run", side_effect=fail_commit), self.assertRaises(type(failure)):
+                    initialize(path)
+                self.assertEqual(list(Path(temp).iterdir()), [])
+                self.assertEqual(initialize(path), path.resolve())
+                self.assertEqual(subprocess.check_output(["git", "branch", "--show-current"], cwd=path), b"main\n")
+                self.assertEqual(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], cwd=path), b"1\n")
+
+    def test_publication_never_replaces_a_concurrent_destination(self):
+        run = subprocess.run
+        for kind in ("empty", "populated", "symlink", "file"):
+            with self.subTest(kind=kind), TemporaryDirectory() as temp:
+                path = Path(temp) / "requested"
+                target = Path(temp) / "other"
+
+                def create_destination(cmd, **kwargs):
+                    result = run(cmd, **kwargs)
+                    if cmd[:2] == ["git", "commit"]:
+                        if kind == "symlink":
+                            path.symlink_to(target)
+                        elif kind == "file":
+                            path.write_text("keep")
+                        else:
+                            path.mkdir()
+                            if kind == "populated":
+                                (path / "my note").write_text("keep")
+                    return result
+
+                with patch("subprocess.run", side_effect=create_destination), self.assertRaises(FileExistsError):
+                    initialize(path)
+                self.assertEqual(list(Path(temp).iterdir()), [path])
+                if kind == "symlink":
+                    self.assertEqual(path.readlink(), target)
+                elif kind == "file":
+                    self.assertEqual(path.read_text(), "keep")
+                elif kind == "populated":
+                    self.assertEqual((path / "my note").read_text(), "keep")
+                else:
+                    self.assertEqual(list(path.iterdir()), [])
+
+    def test_expanded_dangling_symlink_is_not_a_new_destination(self):
+        with TemporaryDirectory() as temp, patch.dict(os.environ, HOME=temp):
+            link = Path(temp) / "alias"
+            target = Path(temp) / "untouched"
+            link.symlink_to(target)
+            with self.assertRaises(ValueError):
+                initialize(Path("~/alias"))
+            self.assertEqual(link.readlink(), target)
+            self.assertFalse(target.exists())
+
     def test_fresh_vault_can_save_commit_reopen_and_recall(self):
         with TemporaryDirectory() as temp:
             root = initialize(Path(temp) / "vault")

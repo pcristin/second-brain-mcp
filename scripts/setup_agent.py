@@ -35,7 +35,7 @@ def checked_root(path: Path) -> Path:
         item = root / name
         present = item.is_dir() if name in (".git", "wiki") else item.is_file()
         if item.is_symlink() or not present:
-            raise ValueError("Expected a Second Brain Git vault. Existing directory left untouched.")
+            raise ValueError("Expected a Second Brain Git vault. Keep this directory and choose a new --vault path.")
     return root
 
 
@@ -152,13 +152,21 @@ def setup(args) -> None:
     path = path.expanduser()
     if args.install and args.client not in NATIVE:
         raise ValueError("This client uses a config snippet. Omit --install.")
-    if args.vault is None and path.exists():
-        raise ValueError("A vault already exists. Choose it explicitly with --vault PATH.")
+    existing = path.exists()
+    if args.vault is None and existing:
+        raise ValueError("The default path already exists. Use --vault PATH for a known vault or a new directory.")
     root = path.resolve()
     cmd = command(root, args.write)
     add = install_command(args.client, cmd) if args.install else None
-    if path.exists():
+    if existing:
         checked_root(path)
+        # Older installers could leave a full wiki and an unborn Git branch.
+        head = subprocess.run(
+            ["git", "--git-dir=.git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+            cwd=root, capture_output=True, timeout=20,
+        )
+        if head.returncode:
+            raise ValueError("Cannot verify the initial Git commit. Keep this directory and choose a new --vault path.")
     else:
         initialize(path)
         print(f"Created a private vault at {root}", file=sys.stderr)
@@ -193,6 +201,10 @@ def main() -> int:
             asyncio.run(serve(checked_root(args.vault), args.write))
         else:
             setup(args)
+    except KeyboardInterrupt:
+        if args.mode == "setup":
+            print("Setup interrupted. Retry if the path is unused. Keep any existing directory.", file=sys.stderr)
+        return 130
     except ModuleNotFoundError:
         print("Missing dependency. Run with uv run --locked python scripts/setup_agent.py.", file=sys.stderr)
         return 1

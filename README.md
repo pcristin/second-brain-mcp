@@ -91,7 +91,9 @@ uv run --locked python scripts/init_vault.py
 Choose a new directory outside the application. The initializer creates a
 private Git repository with a wiki index and an activity log. If you already
 have a Second Brain vault, set `SECOND_BRAIN_ROOT` to its path and skip the
-initializer.
+initializer. If setup stops before the first commit, fix the error and
+retry at the same unused path. If the directory already exists, keep it
+and follow the [recovery steps](docs/agent-quickstart.md#retry-an-interrupted-setup).
 
 Generate a bearer token for this session and start the server.
 
