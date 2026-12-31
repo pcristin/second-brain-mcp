@@ -233,6 +233,7 @@ Keep the application, vault and credentials in separate locations. Read-only
 access can still refresh indexes, record metrics and finish recovery work.
 Back up private state and raw sources as well as the wiki. Git omits some of
 these files. The [deployment examples](deploy/) need local settings before use.
+Before updating, check [what each backup covers and rehearse a rollback](docs/upgrades.md).
 
 To check the selected vault locally, run the following from the application
 directory. Treat the output as private.

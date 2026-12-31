@@ -417,9 +417,12 @@ arguments were invalid. Errors use fixed messages in the requested format.
 ## Standard backups and safe restores
 
 Use a private archive directory. A standard backup includes wiki pages,
-selected state and some raw evidence. It omits Git history, credentials and
-some ignored files. Keep separate backups of those items. Stop writers before
-restoring and keep the original vault until you have checked the result.
+selected state and some raw evidence. It omits Git history and some ignored
+files. The archive is unencrypted and can include the service unit and
+anything written into it. Manage credentials separately. See the
+[upgrade and rollback guide](upgrades.md) for encrypted backups with Git
+bundles. Stop writers before taking a snapshot or restoring one and keep
+the original vault until you have checked the result.
 
 This example keeps up to two standard archives in a dedicated directory
 and restores a copy to a new location.
