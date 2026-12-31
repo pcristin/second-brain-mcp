@@ -1,9 +1,13 @@
 """Deterministic, evidence-preserving storage migration; no provider calls."""
+from datetime import date
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import uuid
+from .backup_export import _directory, _fingerprint, _regular_file, _unchanged
 from .frontmatter import parse_frontmatter,yaml_scalar
 from .gardening_renderers import parse_page,replace_frontmatter
 from .memory_operations import FileChange
@@ -22,12 +26,15 @@ def migration_settings(config):
     for name, aliases in projects.items():
         if not valid(name) or not isinstance(aliases, list) or not all(map(valid, aliases)):
             raise ValueError("invalid project or alias")
-    return {name: list(dict.fromkeys([name, *aliases])) for name, aliases in projects.items()}
+    return {name: list(dict.fromkeys([name, *projects[name]])) for name in sorted(projects)}
 
 
-def plan_policy(policy, pages, metadata, changes):
-    """Optionally link a supplied replacement decision to its predecessors."""
-    from datetime import date
+def effective_settings(config):
+    """Snapshot exactly the settings used to produce the ordered changes."""
+    settings = {"projects": migration_settings(config)}
+    if "policy" not in config:
+        return settings
+    policy = config["policy"]
     keys = {"path", "predecessors", "title", "scope", "effective", "body"}
     if not isinstance(policy, dict) or set(policy) != keys:
         raise ValueError("invalid replacement policy configuration")
@@ -41,7 +48,24 @@ def plan_policy(policy, pages, metadata, changes):
     if any(not isinstance(p, str) or not re.fullmatch(r"wiki/decisions/[\w.-]+\.md", p)
            for p in paths) or len(set(paths)) != len(paths):
         raise ValueError("expected distinct decision paths")
-    effective = date.fromisoformat(policy["effective"]).isoformat()
+    settings["policy"] = dict(policy, predecessors=list(predecessors),
+                              effective=date.fromisoformat(policy["effective"]).isoformat())
+    return settings
+
+
+def append_block(original, block):
+    """Append a generated LF block using the page's newline, preserving its full prefix."""
+    newline = "\r\n" if original.partition("\n")[0].endswith("\r") else "\n"
+    if not original or original.endswith(newline * 2):
+        gap = ""
+    else:
+        gap = newline if original.endswith(newline) else newline * 2
+    return original + gap + block.replace("\n", newline)
+
+
+def plan_policy(policy, pages, metadata, changes):
+    """Optionally link a supplied replacement decision to its predecessors."""
+    target, predecessors, effective = policy["path"], policy["predecessors"], policy["effective"]
     if target in pages:
         if all(metadata.get(p, {}).get("superseded_by") == target for p in predecessors):
             return
@@ -63,7 +87,7 @@ def plan_policy(policy, pages, metadata, changes):
     index = "wiki/index.md"
     if index in pages:
         original = changes[index].after.decode() if index in changes else pages[index]
-        updated = original + f"\n- [[{target}|Current policy]]\n"
+        updated = append_block(original, f"- [[{target}|Current policy]]\n")
         changes[index] = FileChange(index, digest(pages[index].encode()), updated.encode())
 
 
@@ -110,15 +134,52 @@ def split_catalog(path,text):
         changes.append(FileChange(rel,None,rendered.encode()))
         links.append(f'- [[{rel}|Part {i}]]')
     rendered=replace_frontmatter(front,{'storage_catalog_split':'index','original_body_sha256':digest(body.encode())})
-    rendered+='\n# '+meta.get('title','Catalog')+'\n\nHistorical evidence catalog, split without changing its contents. Parts in order reproduce the original body exactly. These are historical references, not current issue status.\n\n'+'\n'.join(links)+'\n'
+    rendered = append_block(rendered, '# '+meta.get('title','Catalog')+'\n\nHistorical evidence catalog, split without changing its contents. Parts in order reproduce the original body exactly. These are historical references, not current issue status.\n\n'+'\n'.join(links)+'\n')
     changes.append(FileChange(path,digest(text.encode()),rendered.encode()))
     return changes
 
 
+def migration_path(path):
+    """Normalize parent components only after checking the path they cancel."""
+    path = Path(path).absolute()
+    result = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part == "..":
+            # Lexically removing link/.. can silently redirect the migration.
+            with _directory(result, search_only=True):
+                result = result.parent
+        else:
+            result /= part
+    return result
+
+
+def storage_pages(root):
+    """Fail closed on incomplete walks. Preserve exact UTF-8 bytes, including CRLF."""
+    def fail(error):
+        raise error
+
+    pages = {}
+    with _directory(migration_path(root) / "wiki") as wiki:
+        for folder, dirs, files, fd in os.fwalk(".", dir_fd=wiki, onerror=fail):
+            for name in dirs:
+                if not stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                    raise ValueError("unsafe wiki directory")
+            for name in files:
+                if name.endswith(".md"):
+                    with _regular_file(fd, name) as handle:
+                        version = _fingerprint(os.fstat(handle.fileno()))
+                        pages[(Path("wiki") / folder / name).as_posix()] = handle.read().decode("utf-8")
+                        _unchanged(handle, fd, name, version)
+    return dict(sorted(pages.items()))
+
+
 def plan_storage(root, *, config=None):
-    config = {} if config is None else config
-    projects = migration_settings(config)
-    root=Path(root);pages={p.relative_to(root).as_posix():p.read_text() for p in sorted((root/'wiki').rglob('*.md'))}
+    settings = effective_settings({} if config is None else config)
+    return plan_pages(storage_pages(root), settings)
+
+
+def plan_pages(pages, config):
+    projects = config["projects"]
     metadata={p:(parse_frontmatter(t) or {}) for p,t in pages.items()}
     changes={};groups={name:[] for name in projects};ambiguous=[]
     for path,meta in metadata.items():
@@ -182,7 +243,8 @@ def plan_storage(root, *, config=None):
         destinations=[(p,'Project evidence hub') for p in sorted({*pages,*changes}) if p.startswith('wiki/projects/state-')]
         if navigation:destinations.append(('wiki/journal/index.md','Historical journals'))
         if destinations:
-            body=pages[index].rstrip()+'\n\n## Storage navigation\n\n'+'\n'.join(f'- [[{p}|{label}]]' for p,label in destinations)+'\n'
+            block = '## Storage navigation\n\n'+'\n'.join(f'- [[{p}|{label}]]' for p,label in destinations)+'\n'
+            body = append_block(pages[index], block)
             changes[index]=FileChange(index,digest(pages[index].encode()),body.encode())
     if "policy" in config:
         plan_policy(config["policy"], pages, metadata, changes)

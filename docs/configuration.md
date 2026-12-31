@@ -493,19 +493,62 @@ this mapping groups notes with an explicit project name in their title or scope.
 }
 ```
 
-Preview the planned changes on a disposable vault first.
+Preview the planned changes on a disposable Git vault first. Use real
+directories and regular UTF-8 Markdown files. Relative paths such as
+`../vault` are supported. Symlinks in directory paths,
+linked pages and unreadable inputs can prevent a complete preview.
 
 ```sh
-uv run python scripts/migrate_storage_structure.py --root "$SECOND_BRAIN_ROOT" --config "$HOME/.config/second-brain/projects.json"
+mapping="$HOME/.config/second-brain/projects.json"
+uv run --locked python scripts/migrate_storage_structure.py \
+  --root "$SECOND_BRAIN_ROOT" --config "$mapping"
 ```
 
-The preview includes changed file counts, project membership and ambiguous
-matches. Treat the output as private. The optional `policy` object specifies
-`path`, `predecessors`, `title`, `scope`, `effective` (an ISO date) and `body`.
-It creates a replacement decision and links the listed earlier decisions.
-The migration can also split oversized catalogs and build navigation indexes.
-Review the preview and back up the vault before using `--apply`. Normal server
-startup does not run the migration.
+The preview shows project membership counts, ambiguous matches and the
+ordered batches in `plan`. Each entry gives a path, the required
+`before_sha256` (`null` for a new file) and the proposed `after_sha256`.
+Keep this output private. It contains paths, project names and hashes,
+but omits page and policy bodies. Check the mapping and any replacement
+text locally. The migration can also split oversized catalogs and build
+navigation indexes. Normal server startup never runs it.
+
+The 64-character `preview_id` is a SHA-256 digest of the following inputs.
+
+- Project names sorted by name and each ordered alias list. The project
+  name is implicit and repeated aliases keep their first position.
+- The optional replacement decision under `policy`, including `path`,
+  ordered `predecessors`, `title`, `scope`, `effective` (normalized ISO date)
+  and `body`. It links the listed earlier decisions to their replacement.
+- Every relative `wiki/**/*.md` path and its exact bytes, including line
+  endings and pages the migration leaves alone.
+- The plan format version, batch boundaries, change order, paths and both
+  hashes for each entry. This includes the requirement that new files be absent.
+
+JSON formatting, object key order, absolute locations, Git revision and
+timestamps do not affect the ID. Duplicate JSON keys are rejected. The ID
+identifies content, so double-check the destination vault.
+
+Back up that vault and pause other writers. Run the preview there, inspect it,
+then paste the reviewed ID into the separate apply command. Earlier commands
+using `--apply` alone now fail. Python callers must also pass `preview_id=`.
+
+```sh
+uv run --locked python scripts/migrate_storage_structure.py \
+  --root "$SECOND_BRAIN_ROOT" --config "$mapping" \
+  --apply --preview-id '<reviewed 64-character preview_id>'
+```
+
+If the inputs have changed, apply refuses the approval before committing.
+Run a new preview and review the differences. On success, `operations`
+lists each batch's operation ID, commit and changed paths. Each operation
+also records the preview ID and batch number in its private history.
+
+The migration checks inputs again under the vault writer lock. Each batch
+has its own precondition checks, journal and Git commit. A later conflict
+leaves earlier commits in place. Inspect the returned receipts and resolve
+any staged changes or conflicting edits. For `pending_recovery`, let normal
+vault startup recover the interrupted operation before previewing again.
+Keep the journal intact and always review a fresh preview before retrying.
 
 ## Optional deployment examples
 
