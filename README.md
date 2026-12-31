@@ -242,6 +242,8 @@ uv run --locked python tools/check-sensitive
 
 ## Contributing
 
+[Report security problems or accidental disclosures privately](SECURITY.md).
+
 Try the [contributor guide](CONTRIBUTING.md) for a map of the code, test
 commands and the release checks. Use invented examples in issues and patches.
 Never attach a real vault, token, service log or private configuration.
