@@ -64,7 +64,9 @@ vault. Moving either one requires updating the client entry.
 uv run --locked python scripts/setup_agent.py setup --client cursor
 ```
 
-Replace `cursor` with your client from the table. The command creates a private
+Replace `cursor` with your client from the table. See the
+[client checks](client-compatibility.md) for tested versions and scope.
+The command creates a private
 Git vault at `~/.local/share/second-brain`, verifies an MCP read and prints the
 client configuration. It leaves client settings alone. The output contains local
 paths, so keep it private. Choose an existing vault explicitly with `--vault PATH`.
@@ -142,11 +144,14 @@ uv run --locked python scripts/setup_agent.py setup --client vscode --vault "$HO
 
 Use the respective entries in the two clients. Then try a handoff.
 
-1. In the writer, ask to save the **Moon garden markers** decision from the
+1. Connect both clients. In the writer, ask to save the **Moon garden markers** decision from the
    demo. Verify the returned path and `commit.committed` before relying on it.
-2. In a new session in the reader, ask why the markers are triangular. Request
+2. In the connected reader, ask why the markers are triangular. Request
    `recall_context` with `mode=fast`, followed by `read_page` on the suggested path.
-3. Compare the page path and the reason with the writer's receipt.
+3. Compare the path to the writer's receipt and the reason to the saved decision.
+   Keep the page's `content_sha256`. On a later read, pass it as
+   `expected_content_sha256`. If you get `source_changed`, refresh the citation
+   and check what changed before using the new text.
 
 ### Recall a registered project
 

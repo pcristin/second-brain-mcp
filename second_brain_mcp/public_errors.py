@@ -62,6 +62,8 @@ def safe_error(name,error):
             return details['error_code'] + ': ' + details['retry_instruction']
     from .memory_operation_validation import OperationRecoveryError
     if isinstance(error,OperationRecoveryError):return 'operation_recovery_required: run health checks before retrying writes'
+    if name == "read_page" and type(error) is ValueError and str(error) == "source_changed":
+        return "source_changed"
     if name=='read_page' and (isinstance(error,FileNotFoundError) or type(error) is ValueError and str(error)=='page does not exist'):return 'not_found: page is unavailable; search again for a current path'
     if isinstance(error,PermissionError):return 'access_denied: this operation cannot access the requested resource'
     if type(error) is ValueError and str(error) in FIXED:return 'invalid tool arguments: '+str(error)
