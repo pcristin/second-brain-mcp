@@ -26,7 +26,8 @@ CANARY = "private-canary-Orchid"
 GUARD = """
 import os, pathlib, runpy, shutil, sys
 root = pathlib.Path(sys.argv[1]).resolve().parents[1]
-git = shutil.which("git", path=os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p)))
+directories = os.get_exec_path() + os.defpath.split(os.pathsep)
+git = shutil.which("git", path=os.pathsep.join(p for p in directories if os.path.isabs(p)))
 def check(event, args):
     if event == 'open':
         if not args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
@@ -206,6 +207,11 @@ class DiagnosticTests(unittest.TestCase):
             self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
             with patch.dict(os.environ, {"PATH": str(custom)}):
                 self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
+            # A launcher may expose no Git itself. Keep the default system
+            # search path as a fallback, without searching the current directory.
+            expected = release_identity.release_id(app)
+            with patch.dict(os.environ, {"PATH": "."}), patch.object(os, "defpath", str(custom)):
+                self.assertEqual(diagnostic_release_id(), expected)
             tracked.unlink()
             self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
             with patch.dict(os.environ, {"GIT_INDEX_FILE": str(self.root / "ignored")}):

@@ -50,7 +50,8 @@ def diagnostic_release_id() -> str:
     if (repository / ".git").exists():
         # Honor custom installations, without looking in the caller's working
         # directory through a relative or empty search path entry.
-        search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+        directories = os.get_exec_path() + os.defpath.split(os.pathsep)
+        search = os.pathsep.join(p for p in directories if os.path.isabs(p))
         git = shutil.which("git", path=search)
         if not git:
             raise ValueError("release identity unavailable")
