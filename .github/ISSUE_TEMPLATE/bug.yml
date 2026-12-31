@@ -4,17 +4,37 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Issues are public.** Use synthetic examples. Leave out real memories,
-        credentials, private URLs, host settings and raw logs.
+        **Issues are public.** [Report vulnerabilities and accidental disclosures privately](https://github.com/pcristin/second-brain-mcp/security/advisories/new).
+        Use invented examples, including in the title. Omit real notes, full logs,
+        tokens, credentials, private URLs, absolute paths, host settings and
+        model transcripts. Never upload a vault.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Give the Second Brain release or commit, Python version and client version. Use “unknown” for missing versions.
+      placeholder: Second Brain 182834f, Python 3.12, example client 1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options:
+        - stdio
+        - HTTP
+        - Other or unknown
+    validations:
+      required: true
   - type: textarea
     id: reproduction
     attributes:
       label: Steps to reproduce
       description: Start with a disposable vault. If the problem is intermittent, describe the last steps you took and how often it happens.
       placeholder: |
-        1. Save a decision called "Moon garden markers".
+        1. In a disposable vault with writes enabled, save the Moon Garden decision "Use triangular markers for moonflowers."
         2. Restart the server in read-only mode.
-        3. Call recall_context with the decision title.
+        3. Call recall_context in fast mode with the query "Moon Garden markers".
     validations:
       required: true
   - type: textarea
@@ -22,18 +42,14 @@ body:
     attributes:
       label: Expected result
       description: What should the user see or be able to do?
+      placeholder: The first result cites the marker decision.
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
       label: Actual result
-      description: Describe what happened instead. Include a short sanitized error message if useful.
+      description: Summarize the result in your own words.
+      placeholder: The result list was empty.
     validations:
       required: true
-  - type: input
-    id: environment
-    attributes:
-      label: Versions and connection
-      description: Include the release or commit, client, transport and operating system if known.
-      placeholder: Python 3.12, Linux, local MCP client over stdio

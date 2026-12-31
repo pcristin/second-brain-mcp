@@ -4,8 +4,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Issues are public.** Use synthetic examples. Leave out real memories,
-        credentials, private URLs, host settings and raw logs.
+        **Issues are public.** [Report vulnerabilities and accidental disclosures privately](https://github.com/pcristin/second-brain-mcp/security/advisories/new).
+        Use invented examples, including in the title. Omit real notes, full logs,
+        tokens, credentials, private URLs, absolute paths, host settings and
+        model transcripts. Never upload a vault.
   - type: textarea
     id: reason
     attributes:

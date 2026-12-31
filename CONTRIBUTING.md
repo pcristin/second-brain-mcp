@@ -4,6 +4,19 @@ A good first change improves one part of the journey from a question to its
 source. Try the [moon garden example](README.md#try-it), then follow the call
 into the relevant module.
 
+For a suspected vulnerability or accidental disclosure, follow the
+[private reporting instructions](SECURITY.md). Issues and PRs are public.
+
+## Good first contributions
+
+- **Docs** · Add a Moon Garden example to the [retrieval guide](docs/retrieval-metrics.md)
+  showing how a relevant result can omit the expected phrase. Give the
+  expected hit and excerpt scores without changing the scorer.
+- **Accessibility** · Add a print stylesheet to the [wiki viewer](scripts/view_wiki.py).
+  In print preview, check that the Moon Garden decision and its source
+  remain legible without the navigation controls. Leave the screen layout
+  and read permissions unchanged.
+
 ## Find your way around
 
 | Area | Starting point |
@@ -172,7 +185,8 @@ jobs have read-only access and require no vault, provider keys or live service.
 
 ## Issues and review
 
-Pick the issue form that fits the outcome you want. For a bug, include
+Pick the [issue form](https://github.com/pcristin/second-brain-mcp/issues/new/choose)
+that fits the outcome you want. For a bug, include
 steps, expected behavior and the actual result. For a feature, show who
 needs it and give one example of success. For maintenance, define the
 boundary of the change and a repeatable check. A small, self-contained
