@@ -12,7 +12,7 @@ For a suspected vulnerability or accidental disclosure, follow the
 - **Docs** · Add a Moon Garden example to the [retrieval guide](docs/retrieval-metrics.md)
   showing how a relevant result can omit the expected phrase. Give the
   expected hit and excerpt scores without changing the scorer.
-- **Accessibility** · Add a print stylesheet to the [wiki viewer](scripts/view_wiki.py).
+- **Accessibility** · Add print rules to the [viewer stylesheet](second_brain_mcp/viewer.css).
   In print preview, check that the Moon Garden decision and its source
   remain legible without the navigation controls. Leave the screen layout
   and read permissions unchanged.

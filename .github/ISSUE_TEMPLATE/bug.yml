@@ -11,9 +11,9 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Versions
-      description: Give the Second Brain release or commit, Python version and client version. Use “unknown” for missing versions.
-      placeholder: Second Brain 182834f, Python 3.12, example client 1.0
+      label: Versions and operating system
+      description: Give the Second Brain release or commit, Python version, client version and operating system. Use “unknown” for missing details.
+      placeholder: Second Brain 182834f, Python 3.12, example client 1.0, Linux
     validations:
       required: true
   - type: dropdown
