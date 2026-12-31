@@ -1,4 +1,4 @@
-"""Read existing local evidence without opening a Vault, migrating SQLite or running Git."""
+"""Read existing local evidence without opening a Vault or migrating SQLite."""
 
 from collections import deque
 from contextlib import closing
@@ -12,7 +12,7 @@ import stat
 
 from .backup_export import _directory, _fingerprint, _regular_file, _unchanged
 from .metrics import CURRENT_RELEASE_WINDOW_SECONDS, METRICS_LOG_REL, ROLLING_WINDOW_SIZE
-from .release_identity import filesystem_release_id
+from .release_identity import diagnostic_release_id
 from .release_metrics import build_current_release_summary, current_release_timestamp
 from .slo_policy import evaluate_metrics, load_policy
 from .vault_refresh import RetrievalPageRefresher
@@ -21,6 +21,7 @@ from .vault_support import RETRIEVAL_CHUNK_ID_VERSION, RETRIEVAL_DB_REL, RETRIEV
 
 MAX_DATABASE_BYTES = 256 * 1024 * 1024
 MAX_EVENT_BYTES = 1024 * 1024
+MAX_METRICS_BYTES = 16 * 1024 * 1024
 
 
 def _wiki_fingerprint(root):
@@ -90,6 +91,8 @@ def _queue(db, lineage):
         GROUP BY status ORDER BY max(id) DESC
     """, params)
     for status, count, updated, due, _ in rows:
+        if status == "superseded":
+            continue
         if status not in {"queued", "running", "retry_wait", "failed", "done"}:
             raise ValueError("unknown job state")
         queue.setdefault("latest", status)
@@ -142,7 +145,7 @@ def slo_status(root):
     path = root / METRICS_LOG_REL
     now = datetime.now(timezone.utc)
     start = now - timedelta(seconds=CURRENT_RELEASE_WINDOW_SECONDS)
-    release = filesystem_release_id()
+    release = diagnostic_release_id()
     capture = deque(maxlen=ROLLING_WINDOW_SIZE)
     modes = {key: deque(maxlen=ROLLING_WINDOW_SIZE) for key in ("fast", "balanced")}
     try:
@@ -150,14 +153,27 @@ def slo_status(root):
             info = os.fstat(handle.fileno())
             if info.st_nlink != 1:
                 raise ValueError("unexpected metrics file")
-            remaining = info.st_size
+            covered = info.st_size <= MAX_METRICS_BYTES
+            if not covered:
+                # Skip an incomplete first record in the bounded suffix. Only
+                # score a truncated journal if it reaches back to the window start.
+                handle.seek(info.st_size - MAX_METRICS_BYTES)
+                handle.readline(MAX_EVENT_BYTES + 1)
+            remaining = info.st_size - handle.tell()
             while remaining:
                 line = handle.readline(min(remaining, MAX_EVENT_BYTES + 1))
                 if not line or len(line) > MAX_EVENT_BYTES:
                     raise ValueError("unavailable metrics record")
                 remaining -= len(line)
                 record = json.loads(line)
-                if not isinstance(record, dict) or record.get("event") != "tool_call":
+                if not isinstance(record, dict):
+                    continue
+                if not covered:
+                    stamp = record.get("ts") or record.get("timestamp_utc")
+                    if isinstance(stamp, str):
+                        when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                        covered = when.tzinfo is not None and when < start
+                if record.get("event") != "tool_call":
                     continue
                 ts = current_release_timestamp(record, release, start, now)
                 if ts is None:
@@ -176,5 +192,7 @@ def slo_status(root):
                     modes[record["mode"]].append((sample, ts))
     except FileNotFoundError:
         return "insufficient_data"
+    if not covered:
+        return "unknown"
     summary = build_current_release_summary(release, {"capture_memory": capture}, modes, start, now)
     return evaluate_metrics(load_policy(), summary)["status"]

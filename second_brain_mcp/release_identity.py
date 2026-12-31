@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -41,10 +42,24 @@ def release_id(root: Path) -> str:
     return _digest_files(repository, candidates)
 
 
-def filesystem_release_id() -> str:
-    """Identify the installed files without invoking Git or reading its configuration."""
+def diagnostic_release_id() -> str:
+    """Use the service's tracked paths without running hooks or inheriting Git overrides."""
     repository = Path(__file__).resolve().parents[1]
-    return _digest_files(repository, _filesystem_runtime_files(repository))
+    candidates = []
+    if (repository / ".git").exists():
+        try:
+            with open(os.devnull, "rb") as empty:
+                result = subprocess.run(
+                    ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+                     "-c", "core.hooksPath=" + os.devnull, "-C", str(repository), "ls-files", "-z"],
+                    env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                         "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1"},
+                    stdin=empty, capture_output=True, check=True, timeout=5,
+                )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError("release identity unavailable") from error
+        candidates = _tracked_runtime_files(result)
+    return _digest_files(repository, candidates or _filesystem_runtime_files(repository))
 
 
 def _digest_files(repository, candidates):

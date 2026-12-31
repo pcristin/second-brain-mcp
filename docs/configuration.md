@@ -382,7 +382,8 @@ The report describes the selected configuration. It cannot discover another
 process's settings, confirm authentication or test provider connectivity.
 It starts no server, indexing job or provider call and records no traffic.
 
-The text and JSON contain the same allowed fields. Review them before
+Text omits unmeasured counts. JSON includes them as `null` and adds a
+schema version. Both formats use the same allowlist. Review them before
 sharing. An issue usually needs just the relevant codes. Even aggregate
 counts can be private. Never attach the command, raw health output or logs.
 
@@ -402,9 +403,11 @@ The command hashes Markdown locally and checks a bounded in-memory copy of
 the retrieval database. It leaves the database and its schema untouched.
 Busy or WAL databases, files over 256 MiB and unsafe entries can make the
 index unavailable for this check. Queue counts cover the configured embedding
-space. A missing count (JSON `null`) means it was not measured. Metrics use
-the last 24 hours for the installed runtime files. Use a clean installation
-so the release identity matches the server.
+space. In a Git checkout the only external command is a read-only
+`git ls-files` on the application to match the service's release identity.
+Metrics cover that release's last 24 hours. The command reads at most
+the last 16 MiB of the journal. If the available tail does not reach the
+start of the window, the result is unverified.
 
 Exit 0 means the report was produced. Inspect `status` for findings.
 Exit 1 means the vault or diagnostic was unavailable. Exit 2 means the

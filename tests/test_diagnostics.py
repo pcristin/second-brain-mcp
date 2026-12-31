@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from second_brain_mcp.metrics import METRICS_LOG_REL
 from second_brain_mcp.provider_config import EmbeddingConfiguration
-from second_brain_mcp.release_identity import filesystem_release_id
+from second_brain_mcp.release_identity import diagnostic_release_id
 from second_brain_mcp.vault import Vault
 from second_brain_mcp.vault_support import RETRIEVAL_DB_REL
 
@@ -23,12 +23,18 @@ CLI = Path(__file__).resolve().parents[1] / "scripts" / "diagnose.py"
 CANARY = "private-canary-Orchid"
 # A caught exception must not hide an attempted write or connection.
 GUARD = """
-import os, runpy, sys
+import os, pathlib, runpy, sys
+root = pathlib.Path(sys.argv[1]).resolve().parents[1]
 def check(event, args):
     if event == 'open':
         if not args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
             return
-    elif not event.startswith(('socket.', 'subprocess.', 'os.mkdir', 'os.rename',
+    elif event == 'subprocess.Popen' and args[0] == 'git':
+        if args[1] == ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
+                       '-c', 'core.hooksPath=' + os.devnull, '-C', str(root), 'ls-files', '-z']:
+            return
+    elif not event.startswith(('socket.', 'subprocess.', 'os.fork', 'os.exec', 'os.posix_spawn',
+                               'os.spawn', 'os.startfile', 'os.mkdir', 'os.rename',
                                'os.remove', 'os.system', 'os.chmod', 'os.link', 'os.symlink')):
         return
     os._exit(77)
@@ -155,6 +161,48 @@ class DiagnosticTests(unittest.TestCase):
         self.job("retry_wait", due=300)
         self.assertIn("queue_progressing", self.report("http", SECOND_BRAIN_MCP_ENABLE_OPENAI="1")["reasons"])
 
+    def test_superseded_jobs_preserve_index_counts_and_do_not_hide_a_current_failure(self):
+        self.index()
+        self.job("superseded")
+        enabled = {"SECOND_BRAIN_MCP_ENABLE_OPENAI": "1"}
+        result = self.report("http", **enabled)
+        self.assertEqual(result["index"], "fresh")
+        self.assertEqual(result["counts"]["documents"], 1)
+        self.assertIn("vectors_pending", result["reasons"])
+        self.job("failed")
+        self.job("superseded")
+        self.assertIn("queue_failed", self.report("http", **enabled)["reasons"])
+
+    def test_long_metrics_journal_requires_coverage_and_skips_the_older_prefix(self):
+        from second_brain_mcp.diagnostic_snapshot import slo_status
+        self.index()
+        now = datetime.now(timezone.utc)
+        event = json.dumps({"ts": now.isoformat(), "event": "http_request"}) + "\n"
+        older = json.dumps({"ts": (now - timedelta(days=2)).isoformat()}) + "\n"
+        with patch("second_brain_mcp.diagnostic_snapshot.MAX_METRICS_BYTES", 512):
+            self.log.write_text(CANARY + "\n" + event * 20)
+            self.assertEqual(slo_status(self.root), "unknown")
+            self.log.write_text(CANARY + "\n" + event * 20 + older + event)
+            self.assertEqual(slo_status(self.root), "insufficient_data")
+
+    def test_release_identity_matches_the_service_with_untracked_and_deleted_files(self):
+        from second_brain_mcp import release_identity
+        app = self.root.parent / "application"
+        package = app / "second_brain_mcp"
+        package.mkdir(parents=True)
+        tracked = package / "tracked.py"
+        tracked.write_text("VERSION = 1")
+        subprocess.run(["git", "init", "-q"], cwd=app, check=True)
+        subprocess.run(["git", "add", "second_brain_mcp"], cwd=app, check=True)
+        (package / "untracked.py").write_text(CANARY)
+        with patch.object(release_identity, "__file__", str(package / "release_identity.py")):
+            self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
+            tracked.unlink()
+            self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
+            with patch.dict(os.environ, {"GIT_INDEX_FILE": str(self.root / "ignored")}):
+                isolated = diagnostic_release_id()
+            self.assertEqual(isolated, release_identity.release_id(app))
+
     def test_no_private_errors_from_broken_files_arguments_or_settings(self):
         bad = ("--vault", self.root, "--transport", CANARY)
         self.assertIn("invalid_arguments", self.invoke(*bad, code=2))
@@ -206,7 +254,7 @@ class DiagnosticTests(unittest.TestCase):
         }
         self.log.write_text((json.dumps(record) + "\n") * 100)
         self.assertIn("slo_insufficient_data", self.report()["reasons"])
-        record["release_id"] = filesystem_release_id()
+        record["release_id"] = diagnostic_release_id()
         self.log.write_text((json.dumps(record) + "\n") * 100)
         result = self.report()
         self.assertEqual(result["status"], "attention")
