@@ -74,10 +74,11 @@ def normalize_path_list(value: Any) -> list[str]:
             values = [text]
     else:
         values = [value]
-    result = []
+    result, seen = [], set()
     for item in values:
         path = str(item).strip().strip("\"'")
-        if path and path not in result:
+        if path and path not in seen:
+            seen.add(path)
             result.append(path)
     return result
 

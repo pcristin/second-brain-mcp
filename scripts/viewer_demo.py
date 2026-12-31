@@ -6,10 +6,14 @@ def populate(root: Path) -> None:
     """Expand the single decision created by view_wiki.demo in a temporary wiki."""
     wiki = root / "wiki"
     decision = wiki / "decisions/2026-04-18-moon-garden-markers.md"
-    with decision.open("a", encoding="utf-8") as page:
-        page.write("\nThe volunteers recorded their observations in [[Field notes from the dusk trial]].\n")
+    newer = "decisions/2026-06-01-moonflower-clips"
+    text = decision.read_text(encoding="utf-8").replace(
+        "created: 2026-04-18\n", "created: 2026-04-18\nvalid_from: 2026-04-18\n"
+        f"valid_until: 2026-06-01\nsuperseded_by: wiki/{newer}.md\n")
+    decision.write_text(text + "\nThe volunteers recorded their observations in "
+                        "[[Field notes from the dusk trial]].\n", encoding="utf-8")
 
-    def add(name, title, kind, date, body, *, scope="garden"):
+    def add(name, title, kind, date, body, *, scope="garden", history=""):
         path = wiki / f"{name}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         trust = "trust_zone: reviewed\n" if kind == "source" else ""
@@ -21,11 +25,20 @@ status: active
 created: {date}
 privacy: personal
 scope: {scope}
-{trust}---
+{trust}{history}---
 # {title}
 
 {body.strip()}
 """)
+
+    add(newer, "Ribbed clips for moonflowers", "decision", "2026-06-01", """
+> Use ribbed clips on moonflower stakes so volunteers can feel the rows without snagging their gloves.
+
+## What changed
+
+The corners of the old markers caught on knitted gloves. A rounded clip with
+three raised ridges is easy to recognize and stays put on a windy night.
+""", scope="global", history=f"valid_from: 2026-06-01\nsupersedes: {decision.relative_to(root).as_posix()}\n")
 
     add("sources/dusk-trial", "Field notes from the dusk trial", "source", "2026-04-16", """
 At sunset we gave each volunteer a pair of gloves. We asked them to find

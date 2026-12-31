@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from .viewer_markdown import markdown_text
+from .viewer_history import DecisionHistory
 from .wiki_reader import _open_page, _plain, _project, _snapshot, _targets
 
 
@@ -141,10 +142,15 @@ class ViewerIndex:
             page = min(page, count)
             start = (page - 1) * PAGE_SIZE
             items = []
+            history = DecisionHistory(pages) if browse and any(
+                pages[key].decision for key in matches[start:start + PAGE_SIZE]) else None
             for path in matches[start:start + PAGE_SIZE]:
                 source = pages[path]
                 snippet = _snippet(_body(source, pages, targets), term)
                 items.append({**source.reference, "scope": source.scope, "snippet": snippet})
+                if history and source.decision:
+                    info = history.describe(path)
+                    items[-1].update(decision_status=info["status"], revision=info["revision"])
             result = {
                 "total": total, "items": items,
                 "page": page, "pages": count, "types": sorted(kinds),
@@ -154,5 +160,15 @@ class ViewerIndex:
                 result.update(folders=folders, periods=periods)
             return result
 
-    def open_page(self, path: str, *, expected_content_sha256: str) -> dict:
-        return _open_page(self.root, self.scopes, path, expected_content_sha256, browse=True)
+    def open_page(self, path: str, *, expected_content_sha256: str, as_of="", expected_revision="") -> dict:
+        return _open_page(self.root, self.scopes, path, expected_content_sha256, browse=True,
+                          as_of=as_of, expected_revision=expected_revision)
+
+    def refresh(self, path):
+        """Re-pin a changed citation only if the page is still eligible."""
+        with _snapshot(self.root, self.scopes) as pages:
+            if path not in pages:
+                raise ValueError("page_unavailable")
+            page = pages[path]
+            version = DecisionHistory(pages).describe(path)["revision"] if page.decision else ""
+            return page.reference["content_sha256"], version

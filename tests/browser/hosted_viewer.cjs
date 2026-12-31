@@ -70,6 +70,15 @@ async function exercise(browser, { url, key, previous, digest, browse }) {
     const entry = page.getByRole("link", { name: "Moon garden markers" });
     await entry.click();
     await heading.waitFor();
+    const date = page.getByLabel("As of (UTC)");
+    await date.fill("2026-05-31");
+    await page.getByRole("button", { name: "Check date" }).click();
+    await page.locator('.timeline time[datetime="2026-05-31"]').waitFor();
+    assert.match(await page.locator(".passage").innerText(), /triangular markers/);
+    assert.match(new URL(page.url()).search, /^\?v=[a-f0-9]{32}$/);
+    await page.getByRole("link", { name: "Show current" }).click();
+    await page.getByRole("heading", { name: "Current decision" }).waitFor();
+    assert.match(await page.locator(".passage").innerText(), /ribbed clips/);
     await page.locator("article a").click();
     expectedTitle = "Field notes from the dusk trial";
     assert.equal(await page.locator("h1").textContent(), expectedTitle);

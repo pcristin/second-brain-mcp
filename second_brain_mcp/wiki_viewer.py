@@ -358,8 +358,10 @@ class _SessionHandler(_BaseHandler):
                 return self._send(403, unlock(hosted=self.server.hosted, browse=True))
             try:
                 search = {"query", "scope", "kind"}
-                fields = self._form(search, 4096, search | {"view"}, {"view", "page"})
-                if "page" in fields:
+                fields = self._form(search, 4096, search | {"view"}, {"view", "page"}, {"view", "as_of"})
+                if "as_of" in fields:
+                    location = self.navigation.check_decision(**fields)
+                elif "page" in fields:
                     location = self.navigation.jump(**fields)
                 else:
                     location = self.navigation.search(**fields)

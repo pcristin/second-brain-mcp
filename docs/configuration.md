@@ -129,7 +129,7 @@ scopes you select, including new pages that become eligible while the viewer
 is running. For access to just one page, [pin a citation](#open-a-citation-in-your-browser).
 For another computer, use [hosted browsing](viewer-hosting.md#enable-search-and-navigation).
 
-Try the ten-page Moon Garden demo on your own computer.
+Try the eleven-page Moon Garden demo on your own computer.
 
 ```sh
 python3 scripts/view_wiki.py --demo --browse
@@ -170,8 +170,9 @@ python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope globa
 - If a link has multiple visible targets, **Choose a page** shows their
   paths and scopes. An unavailable link has no destination. Try **The
   lantern walk** in the demo to see both cases.
-- The viewer reads the wiki again on every request. If a page changes,
-  return to the results to get a fresh citation. If the list changes
+- The viewer reads the wiki again on every request. If a page or its
+  visible decision history changes, use **Refresh citation** to check the
+  new version. An unavailable page has no refresh link. If the list changes
   between pages, restart from the first page with your filters intact.
 - Browsing uses a ten-minute, single-reader session with an HttpOnly,
   SameSite cookie. Keep the loopback port private. Search text goes in
@@ -182,6 +183,31 @@ python3 scripts/view_wiki.py --vault "$SECOND_BRAIN_ROOT" --browse --scope globa
   Notes and sign-in screens run no scripts. Older views can expire.
   Sign out and close displayed pages when finished. Stop the local viewer
   with Ctrl+C to invalidate the terminal code.
+
+### Check which decision applied
+
+In **Moon garden markers**, the heading describes the cited version today.
+**Current decision** shows the replacement. Set **As of (UTC)** to May 31,
+2026 and choose **Check date**. The original decision used triangular
+markers. June 1 selects ribbed clips. Choose **Read source paragraph** to
+open the matching version at its first paragraph or quote. The short digest
+beside the link identifies the target. **Verified citation** shows the full
+SHA-256 of the page you opened, including its metadata and original line
+endings. This verifies which file you saw. Review its context before relying
+on the excerpt. A page with no paragraph opens at the top.
+
+The date is midnight UTC at the start of the selected day. **Show current**
+uses the present instant. These checks use [effective dates and explicit
+replacement links](../schema.md#wiki-page-front-matter) among visible,
+active decisions in the same scope. The **Created** filter only narrows
+search results. The viewer never consults Git history. Hidden and retracted
+pages supply no links, titles or dates.
+
+Missing or conflicting dates, competing replacements and cycles have
+separate messages. A history larger than 64 linked decisions has no
+automatic selection. Dates travel in a private form submission and stay
+in session memory. A single pinned citation can show its own effective
+dates. It has no history controls and never infers dates from other files.
 
 ## Connect Claude to a personal vault
 

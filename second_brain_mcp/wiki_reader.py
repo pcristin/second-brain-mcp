@@ -19,6 +19,8 @@ from .memory_validation import clean_title
 from .page_evidence import validate_options
 from .sensitive_material import RESTRICTED_LINE, SECRET, SENSITIVE_RE
 from .trust_policy import PROTECTED_TYPES, TrustZone, trust_zone_for_path
+from .viewer_history import DecisionHistory, decision_fields
+from .viewer_markdown import first_paragraph
 
 
 MAX_PAGE_BYTES = 1024 * 1024
@@ -31,6 +33,7 @@ class _Page:
     body: str
     version: tuple
     scope: str
+    decision: dict | None = None
 
 
 def _eligible(path: str, text: str, meta: dict[str, str], scopes: tuple[str, ...]) -> bool:
@@ -85,14 +88,16 @@ def _read(directory: int, path: Path, scopes: tuple[str, ...]) -> _Page | None:
     if SECRET.search(title):
         return None
     created = meta.get("created", "")
+    kind = meta.get("type") or infer_page_type(relative)
+    fields = decision_fields(text, meta, trust_zone_for_path(relative, meta)) if kind == "decision" else None
     return _Page({
         "path": relative,
         "content_sha256": hashlib.sha256(raw).hexdigest(),
         "title": title,
-        "page_type": meta.get("type") or infer_page_type(relative),
+        "page_type": kind,
         "status": meta.get("status", "unknown"),
         "created": created if re.fullmatch(r"\d{4}-\d{2}-\d{2}", created) else parse_date_prefix(name),
-    }, strip_frontmatter(text), version, meta.get("scope", "global"))
+    }, strip_frontmatter(text), version, meta.get("scope", "global"), fields)
 
 
 def _scan(root: Path, scopes: tuple[str, ...]) -> dict[str, _Page]:
@@ -113,7 +118,7 @@ def _scan(root: Path, scopes: tuple[str, ...]) -> dict[str, _Page]:
                         continue
                     try:
                         page = _read(directory, path, scopes)
-                    except (OSError, ValueError):
+                    except (OSError, ValueError, RecursionError):
                         continue
                     if page:
                         pages[relative] = page
@@ -208,7 +213,7 @@ def _project(page: _Page, pages: dict[str, _Page], targets: dict[str, list[str]]
     return _Projection(body, links, [group for _, group, _ in choices.values()], unresolved)
 
 
-def _open_page(root, scopes, path, expected_content_sha256, *, browse=False):
+def _open_page(root, scopes, path, expected_content_sha256, *, browse=False, as_of="", expected_revision=""):
     validate_options(False, expected_content_sha256)
     if not expected_content_sha256:
         raise ValueError("invalid_expected_content_sha256")
@@ -236,6 +241,22 @@ def _open_page(root, scopes, path, expected_content_sha256, *, browse=False):
             result["mentions"] = mentions
             result["choices"] = [[reference(key) for key in group] for group in projected.choices]
             result["unresolved"] = projected.unresolved
+            if page.decision:
+                history = DecisionHistory(pages).describe(path, as_of)
+                if expected_revision and history["revision"] != expected_revision:
+                    raise ValueError("source_changed")
+                if choice := history["choice"]:
+                    spans = []
+                    text = _project(pages[choice["path"]], pages, targets, True, spans).content
+                    history["excerpt"] = first_paragraph(text, title=choice["title"], mentions=spans)
+                result["decision"] = history
+        elif page.decision and (page.decision["valid_from"] or page.decision["valid_until"]):
+            # The single-citation viewer can show this file's explicit dates.
+            # Never infer a date or reveal a successor from another page here.
+            info = DecisionHistory({path: page}).describe(path)
+            result["validity"] = {key: info[key] for key in ("status", "valid_from", "valid_until")}
+            if info["status"] == "current":
+                result["validity"]["status"] = page.reference["status"]
         return result
 
 
