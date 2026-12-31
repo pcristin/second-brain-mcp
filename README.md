@@ -59,8 +59,10 @@ markers are triangular. Show the page path. Leave my settings untouched.
 ```
 
 **[Connect your agent →](docs/agent-quickstart.md#2-connect-a-client)** The setup
-script supports Codex, Claude Code, Gemini CLI, Cursor, Claude Desktop, VS Code,
-OpenCode and other local MCP clients. For an HTTP endpoint, use the
+script generates configurations for Codex, Claude Code, Gemini CLI, Cursor,
+Claude Desktop, VS Code, OpenCode and other local MCP clients. See the
+[tested clients and live handoff](docs/client-compatibility.md).
+For an HTTP endpoint, use the
 [manual setup](#quick-start).
 
 ## Who is it for?
