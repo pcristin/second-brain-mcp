@@ -29,7 +29,7 @@ from .auth import StaticTokenVerifier, validate_bearer_tokens
 from .mcp_adapter import create_sdk_server
 from .metrics import record_metric
 from .vault import Vault
-from .runtime_config import https_origin, vault_root
+from .runtime_config import enabled, https_origin, vault_root
 from .security_audit import append_security_event, request_fields, authenticated_fields
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -42,7 +42,6 @@ DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS: float | None = None
 MIN_SESSION_IDLE_TIMEOUT_SECONDS = 0.1
 MAX_SESSION_IDLE_TIMEOUT_SECONDS = 86400.0
 MAX_REQUEST_BODY_SIZE = 1024 * 1024
-TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
 class _McpBodyBeforeAuthMiddleware:
@@ -176,10 +175,6 @@ def _parse_int(environ: Mapping[str, str], name: str, default: int) -> int:
         raise ValueError(f"{name} must be an integer") from exc
 
 
-def _parse_bool(environ: Mapping[str, str], name: str) -> bool:
-    return environ.get(name, "0").strip().lower() in TRUE_VALUES
-
-
 def _parse_float(
     environ: Mapping[str, str], name: str, default: float
 ) -> float:
@@ -260,10 +255,10 @@ class NativeServerSettings:
             host=host,
             port=port,
             path=path,
-            write_enabled=_parse_bool(
+            write_enabled=enabled(
                 environ, "SECOND_BRAIN_MCP_ENABLE_WRITE"
             ),
-            openai_enabled=_parse_bool(
+            openai_enabled=enabled(
                 environ, "SECOND_BRAIN_MCP_ENABLE_OPENAI"
             ),
             max_concurrency=max_concurrency,

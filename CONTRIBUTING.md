@@ -215,5 +215,7 @@ gitleaks dir --redact .
 gitleaks git --redact --log-opts="--all --full-history --root" .
 ```
 
-Keep reports and diagnostics local. When describing a problem publicly, include
-only a minimal reproduction with synthetic data and the relevant tool versions.
+Keep full reports and diagnostics local. When describing a problem publicly,
+include a minimal reproduction with synthetic data and the relevant tool
+versions. For setup or indexing, you can include the relevant codes from the
+[offline diagnostic](docs/configuration.md#share-a-setup-diagnostic).

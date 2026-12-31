@@ -25,7 +25,6 @@ def release_id(root: Path) -> str:
     fallback enumerates the runtime package and recognized root manifests.
     """
     repository = Path(root).expanduser().resolve()
-    digest = hashlib.sha256(b"second-brain-release-v1\0")
     try:
         result = subprocess.run(
             ["git", "-C", str(repository), "ls-files", "-z"],
@@ -39,7 +38,17 @@ def release_id(root: Path) -> str:
     candidates = _tracked_runtime_files(result) if result and result.returncode == 0 else []
     if not candidates:
         candidates = _filesystem_runtime_files(repository)
+    return _digest_files(repository, candidates)
 
+
+def filesystem_release_id() -> str:
+    """Identify the installed files without invoking Git or reading its configuration."""
+    repository = Path(__file__).resolve().parents[1]
+    return _digest_files(repository, _filesystem_runtime_files(repository))
+
+
+def _digest_files(repository, candidates):
+    digest = hashlib.sha256(b"second-brain-release-v1\0")
     for relative, path in sorted(candidates, key=lambda item: item[0]):
         digest.update(relative.encode("utf-8", errors="surrogateescape"))
         digest.update(b"\0")
