@@ -107,6 +107,30 @@ class MarkdownPreviewTests(unittest.TestCase):
         self.write("trial.md", "~~~markdown\n# BodyCanary\n~~~\n# Meadow\n")
         self.assertEqual(self.cli("--details")["notes"][0]["title"], "Meadow")
 
+    def test_attachment_stems_resolve_by_name_and_path_without_overriding_other_files(self):
+        self.write("notes.md", "# Notes\n[[photo]] ![[images/photo]] [[./images/photo.png]]")
+        self.write("images/photo.png", b"AttachmentCanary")
+        counts = self.cli()["counts"]
+        self.assertEqual(counts["attachment_links"], 3)
+        self.assertEqual(counts["unresolved_links"], 0)
+        self.write("photo.md", "# Garden photo\n\nAn observation.")
+        self.write("images/photo.jpg", b"AnotherCanary")
+        updated = self.cli()["counts"]
+        self.assertEqual(updated["attachment_links"], 1)
+        self.assertEqual(updated["ambiguous_links"], 2)
+        self.assertEqual(updated["unresolved_links"], 0)
+
+    def test_local_source_paths_with_colons_follow_ingestion_validation(self):
+        from second_brain_mcp.memory_validation import clean_sources
+        name = "trial: evening.md"
+        self.write(name, "# Evening trial\nOriginal BodyCanary.")
+        self.write("index.md", "# Map\n[[trial: evening]]")
+        result = self.cli("--details")
+        self.assertEqual(result["counts"]["eligible_markdown"], 2)
+        self.assertEqual(result["counts"]["invalid_source"], 0)
+        self.assertEqual(result["notes"][1]["source_path"], clean_sources([name])[0])
+        self.assertEqual(result["counts"]["resolved_links"], 1)
+
     def test_flat_metadata_and_collisions_use_ingestion_rules(self):
         self.write("a.md", b'\xef\xbb\xbf---\r\ntitle: "A  Trial"\r\nprivacy: PUBLIC\r\n---\r\nBodyCanary.\r\n')
         self.write("b.md", "---\ntitle: a trial\n---\nBodyCanary.\n")

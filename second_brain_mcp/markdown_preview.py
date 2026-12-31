@@ -16,7 +16,7 @@ from .frontmatter import _frontmatter_parts, parse_frontmatter, strip_frontmatte
 from .markdown import title
 from .memory_paths import link_key, slugify
 from .memory_validation import (
-    MAX_SOURCE_CHARACTERS, classify_sources, clean_content, clean_title, validate_enum,
+    MAX_SOURCE_CHARACTERS, clean_content, clean_sources, clean_title, validate_enum,
 )
 from .sensitive_material import SECRET, SENSITIVE_RE
 
@@ -206,7 +206,7 @@ def _inspect(path, data, budget):
     if len(body.strip()) > MAX_SOURCE_CHARACTERS:
         return "too_large", None
     try:
-        classify_sources(source_paths=[path.as_posix()])
+        source = clean_sources([path.as_posix()])[0]
         name = fields.get("title")
         if name is None:
             name = title([line for _, line in _prose(body, offset)], path)
@@ -218,7 +218,7 @@ def _inspect(path, data, budget):
     except ValueError:
         return "invalid_source", None
     return "eligible_markdown", {
-        "source_path": path.as_posix(), "title": name, "privacy": fields.get("privacy", "personal"),
+        "source_path": source, "title": name, "privacy": fields.get("privacy", "personal"),
         "source_type": source_type, "digest": hashlib.sha256(content.encode()).digest(),
         "links": list(_links(body, offset, budget)),
     }
@@ -226,17 +226,20 @@ def _inspect(path, data, budget):
 
 def _targets(notes, attachments):
     exact, general = defaultdict(set), defaultdict(set)
-    for source in attachments:
-        exact[link_key(source)].add(source)
-        for value in (source, Path(source).name):
-            general[link_key(value)].add(source)
-    for note in notes:
-        path = Path(note["source_path"])
-        paths = (path.as_posix(), path.with_suffix("").as_posix())
+
+    def register(source):
+        path = Path(source)
+        paths = (source, path.with_suffix("").as_posix())
         for value in paths:
-            exact[link_key(value)].add(note["source_path"])
-        for value in (*paths, path.name, path.stem, note["title"]):
-            general[link_key(value)].add(note["source_path"])
+            exact[link_key(value)].add(source)
+        for value in (*paths, path.name, path.stem):
+            general[link_key(value)].add(source)
+
+    for source in attachments:
+        register(source)
+    for note in notes:
+        register(note["source_path"])
+        general[link_key(note["title"])].add(note["source_path"])
     return exact, general
 
 

@@ -53,8 +53,10 @@ folder. The preview leaves every link untouched.
   wiki's case and whitespace normalization. Matching content means identical
   UTF-8 bodies after removing the header and trimming outer whitespace.
   Equal bodies and titles can overlap. No duplicates are merged.
-- Link counts are occurrences in eligible notes. Bare names match titles,
-  file names or stems. Qualified paths start at the selected folder. Use
+- Link counts are occurrences in eligible notes. Bare names match note titles
+  or file names with or without extensions. A note and an attachment with
+  the same stem make a bare link ambiguous. Include the extension to
+  distinguish them. Qualified paths start at the selected folder. Use
   `./` or `../` for a path relative to the referring note. A link to a
   heading on the same page resolves to that page. The preview ignores the
   heading and display label when matching other pages. Multiple matches
