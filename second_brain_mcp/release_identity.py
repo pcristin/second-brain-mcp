@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -47,10 +48,16 @@ def diagnostic_release_id() -> str:
     repository = Path(__file__).resolve().parents[1]
     candidates = []
     if (repository / ".git").exists():
+        # Honor custom installations, without looking in the caller's working
+        # directory through a relative or empty search path entry.
+        search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+        git = shutil.which("git", path=search)
+        if not git:
+            raise ValueError("release identity unavailable")
         try:
             with open(os.devnull, "rb") as empty:
                 result = subprocess.run(
-                    ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+                    [git, "--no-optional-locks", "-c", "core.fsmonitor=false",
                      "-c", "core.hooksPath=" + os.devnull, "-C", str(repository), "ls-files", "-z"],
                     env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                          "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1"},

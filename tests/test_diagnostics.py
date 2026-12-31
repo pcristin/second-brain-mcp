@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -23,14 +24,15 @@ CLI = Path(__file__).resolve().parents[1] / "scripts" / "diagnose.py"
 CANARY = "private-canary-Orchid"
 # A caught exception must not hide an attempted write or connection.
 GUARD = """
-import os, pathlib, runpy, sys
+import os, pathlib, runpy, shutil, sys
 root = pathlib.Path(sys.argv[1]).resolve().parents[1]
+git = shutil.which("git", path=os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p)))
 def check(event, args):
     if event == 'open':
         if not args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
             return
-    elif event == 'subprocess.Popen' and args[0] == 'git':
-        if args[1] == ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
+    elif event == 'subprocess.Popen' and args[0] == git:
+        if args[1] == [git, '--no-optional-locks', '-c', 'core.fsmonitor=false',
                        '-c', 'core.hooksPath=' + os.devnull, '-C', str(root), 'ls-files', '-z']:
             return
     elif not event.startswith(('socket.', 'subprocess.', 'os.fork', 'os.exec', 'os.posix_spawn',
@@ -184,6 +186,8 @@ class DiagnosticTests(unittest.TestCase):
             self.assertEqual(slo_status(self.root), "unknown")
             self.log.write_text(CANARY + "\n" + event * 20 + older + event)
             self.assertEqual(slo_status(self.root), "insufficient_data")
+        with patch("second_brain_mcp.diagnostic_snapshot.MAX_METRICS_BYTES", len(older + event)):
+            self.assertEqual(slo_status(self.root), "insufficient_data")
 
     def test_release_identity_matches_the_service_with_untracked_and_deleted_files(self):
         from second_brain_mcp import release_identity
@@ -195,8 +199,13 @@ class DiagnosticTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=app, check=True)
         subprocess.run(["git", "add", "second_brain_mcp"], cwd=app, check=True)
         (package / "untracked.py").write_text(CANARY)
+        custom = self.root.parent / "custom-bin"
+        custom.mkdir()
+        (custom / "git").symlink_to(shutil.which("git"))
         with patch.object(release_identity, "__file__", str(package / "release_identity.py")):
             self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
+            with patch.dict(os.environ, {"PATH": str(custom)}):
+                self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
             tracked.unlink()
             self.assertEqual(diagnostic_release_id(), release_identity.release_id(app))
             with patch.dict(os.environ, {"GIT_INDEX_FILE": str(self.root / "ignored")}):

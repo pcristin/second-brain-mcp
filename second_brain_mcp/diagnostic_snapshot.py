@@ -157,8 +157,9 @@ def slo_status(root):
             if not covered:
                 # Skip an incomplete first record in the bounded suffix. Only
                 # score a truncated journal if it reaches back to the window start.
-                handle.seek(info.st_size - MAX_METRICS_BYTES)
-                handle.readline(MAX_EVENT_BYTES + 1)
+                handle.seek(info.st_size - MAX_METRICS_BYTES - 1)
+                if handle.read(1) != b"\n":
+                    handle.readline(MAX_EVENT_BYTES + 1)
             remaining = info.st_size - handle.tell()
             while remaining:
                 line = handle.readline(min(remaining, MAX_EVENT_BYTES + 1))

@@ -405,8 +405,9 @@ Busy or WAL databases, files over 256 MiB and unsafe entries can make the
 index unavailable for this check. Queue counts cover the configured embedding
 space. In a Git checkout the only external command is a read-only
 `git ls-files` on the application to match the service's release identity.
-Metrics cover that release's last 24 hours. The command reads at most
-the last 16 MiB of the journal. If the available tail does not reach the
+Metrics cover that release's last 24 hours. The command scans the last
+16 MiB of the journal and checks the preceding byte for a newline.
+If a truncated journal does not reach the
 start of the window, the result is unverified.
 
 Exit 0 means the report was produced. Inspect `status` for findings.
