@@ -17,7 +17,7 @@ from second_brain_mcp.memory_operation_validation import (
     OperationRecoveryError, PreflightConflict, prepare_changes,
 )
 from second_brain_mcp.memory_operations import apply_operation
-from second_brain_mcp.storage_migration import effective_settings, plan_pages, storage_pages
+from second_brain_mcp.storage_migration import effective_settings, migration_path, plan_pages, storage_pages
 from second_brain_mcp.temporal_selection import normalize_path_list
 from second_brain_mcp.vault_updates import canonical_transaction_lock
 
@@ -43,7 +43,7 @@ def _inputs(root, config, config_path):
     if config_path is not None:
         if config is not None:
             raise MigrationError("invalid_config")
-        path = Path(config_path)
+        path = migration_path(config_path)
         with _directory(path.parent) as parent, _regular_file(parent, path.name) as handle:
             version = _fingerprint(os.fstat(handle.fileno()))
             config = json.load(handle, object_pairs_hook=_unique_keys)
@@ -125,9 +125,9 @@ def migrate(root, apply=False, *, config=None, config_path=None, preview_id=None
     if apply and (not isinstance(preview_id, str) or not re.fullmatch("[a-f0-9]{64}", preview_id)):
         raise MigrationError("invalid_preview_id")
 
-    root = Path(root)
     operations = []
     try:
+        root = migration_path(root)
         settings, pages = _inputs(root, config, config_path)
         changes, stats = plan_pages(pages, settings)
         batches = migration_batches(changes)

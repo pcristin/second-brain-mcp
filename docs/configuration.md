@@ -494,7 +494,8 @@ this mapping groups notes with an explicit project name in their title or scope.
 ```
 
 Preview the planned changes on a disposable Git vault first. Use real
-directories and regular UTF-8 Markdown files. Symlinks in directory paths,
+directories and regular UTF-8 Markdown files. Relative paths such as
+`../vault` are supported. Symlinks in directory paths,
 linked pages and unreadable inputs can prevent a complete preview.
 
 ```sh

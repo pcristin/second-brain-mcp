@@ -53,6 +53,16 @@ def effective_settings(config):
     return settings
 
 
+def append_block(original, block):
+    """Append a generated LF block using the page's newline, preserving its full prefix."""
+    newline = "\r\n" if original.partition("\n")[0].endswith("\r") else "\n"
+    if not original or original.endswith(newline * 2):
+        gap = ""
+    else:
+        gap = newline if original.endswith(newline) else newline * 2
+    return original + gap + block.replace("\n", newline)
+
+
 def plan_policy(policy, pages, metadata, changes):
     """Optionally link a supplied replacement decision to its predecessors."""
     target, predecessors, effective = policy["path"], policy["predecessors"], policy["effective"]
@@ -77,7 +87,7 @@ def plan_policy(policy, pages, metadata, changes):
     index = "wiki/index.md"
     if index in pages:
         original = changes[index].after.decode() if index in changes else pages[index]
-        updated = original + f"\n- [[{target}|Current policy]]\n"
+        updated = append_block(original, f"- [[{target}|Current policy]]\n")
         changes[index] = FileChange(index, digest(pages[index].encode()), updated.encode())
 
 
@@ -124,9 +134,23 @@ def split_catalog(path,text):
         changes.append(FileChange(rel,None,rendered.encode()))
         links.append(f'- [[{rel}|Part {i}]]')
     rendered=replace_frontmatter(front,{'storage_catalog_split':'index','original_body_sha256':digest(body.encode())})
-    rendered+='\n# '+meta.get('title','Catalog')+'\n\nHistorical evidence catalog, split without changing its contents. Parts in order reproduce the original body exactly. These are historical references, not current issue status.\n\n'+'\n'.join(links)+'\n'
+    rendered = append_block(rendered, '# '+meta.get('title','Catalog')+'\n\nHistorical evidence catalog, split without changing its contents. Parts in order reproduce the original body exactly. These are historical references, not current issue status.\n\n'+'\n'.join(links)+'\n')
     changes.append(FileChange(path,digest(text.encode()),rendered.encode()))
     return changes
+
+
+def migration_path(path):
+    """Normalize parent components only after checking the path they cancel."""
+    path = Path(path).absolute()
+    result = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part == "..":
+            # Lexically removing link/.. can silently redirect the migration.
+            with _directory(result, search_only=True):
+                result = result.parent
+        else:
+            result /= part
+    return result
 
 
 def storage_pages(root):
@@ -135,7 +159,7 @@ def storage_pages(root):
         raise error
 
     pages = {}
-    with _directory(Path(root) / "wiki") as wiki:
+    with _directory(migration_path(root) / "wiki") as wiki:
         for folder, dirs, files, fd in os.fwalk(".", dir_fd=wiki, onerror=fail):
             for name in dirs:
                 if not stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
@@ -219,7 +243,8 @@ def plan_pages(pages, config):
         destinations=[(p,'Project evidence hub') for p in sorted({*pages,*changes}) if p.startswith('wiki/projects/state-')]
         if navigation:destinations.append(('wiki/journal/index.md','Historical journals'))
         if destinations:
-            body=pages[index].rstrip()+'\n\n## Storage navigation\n\n'+'\n'.join(f'- [[{p}|{label}]]' for p,label in destinations)+'\n'
+            block = '## Storage navigation\n\n'+'\n'.join(f'- [[{p}|{label}]]' for p,label in destinations)+'\n'
+            body = append_block(pages[index], block)
             changes[index]=FileChange(index,digest(pages[index].encode()),body.encode())
     if "policy" in config:
         plan_policy(config["policy"], pages, metadata, changes)

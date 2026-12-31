@@ -1,6 +1,6 @@
 """A reviewed plan must still describe the vault at the start of the first batch."""
 
-from contextlib import contextmanager
+from contextlib import chdir, contextmanager
 import json
 import os
 from pathlib import Path
@@ -187,6 +187,40 @@ class MigrationApprovalTests(GitVaultTestCase):
         receipt = self.preview({}, apply=True, preview_id=plan["preview_id"])
         self.assertEqual(receipt["operations"], [])
         self.assertEqual(before, snapshot(self.root))
+
+    def test_relative_vault_and_settings_allow_parent_components_but_never_traverse_links(self):
+        cfg = self.write("settings.json", json.dumps(SETTINGS))
+        work = self.root / "work"
+        work.mkdir()
+        (work / "alias").symlink_to(work, target_is_directory=True)
+        expected = self.preview()
+        with chdir(work):
+            relative = Path("..") / ".." / self.root.name
+            config = Path("..") / cfg.name
+            self.assertEqual(migration.migrate(relative, config_path=config), expected)
+            with self.assertRaises(ValueError):
+                migration.migrate("alias/../..", config_path=config)
+            with self.assertRaises(ValueError):
+                migration.migrate(relative, config_path=Path("alias/..") / config)
+            receipt = migration.migrate(relative, True, config_path=config, preview_id=expected["preview_id"])
+        self.assertEqual(receipt["operations"][-1]["commit"], self.git("rev-parse", "HEAD"))
+
+    def test_existing_indexes_keep_crlf_and_all_original_bytes_when_appending_links(self):
+        original = b"# Index  \r\n\r\nPinned line.  \r\n"
+        index = self.write("wiki/index.md", original)
+        catalog = self.write("wiki/notes/migrated-memory-catalog.md",
+                             b"---\r\ntitle: Catalog\r\ntype: project\r\n---\r\n" + b"Entry.\r\n" * 1700)
+        policy = dict(path="wiki/decisions/new.md", predecessors=[NOTE], title="New plan",
+                      scope="orchard", effective="2025-02-01", body="Review each spring.")
+        settings = dict(SETTINGS, policy=policy)
+        plan = self.preview(settings)
+        self.preview(settings, apply=True, preview_id=plan["preview_id"])
+        data = index.read_bytes()
+        self.assertTrue(data.startswith(original))
+        self.assertIn(b"## Storage navigation\r\n", data)
+        self.assertIn(b"Current policy]]\r\n", data)
+        for page in (index, catalog):
+            self.assertNotIn(b"\n", page.read_bytes().replace(b"\r\n", b""))
 
     def test_crlf_body_remains_byte_exact_and_unrelated_staged_files_survive(self):
         self.note.write_bytes(TEXT.replace("\n", "\r\n").encode())
