@@ -1,9 +1,13 @@
 """Deterministic, evidence-preserving storage migration; no provider calls."""
+from datetime import date
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import uuid
+from .backup_export import _directory, _fingerprint, _regular_file, _unchanged
 from .frontmatter import parse_frontmatter,yaml_scalar
 from .gardening_renderers import parse_page,replace_frontmatter
 from .memory_operations import FileChange
@@ -22,12 +26,15 @@ def migration_settings(config):
     for name, aliases in projects.items():
         if not valid(name) or not isinstance(aliases, list) or not all(map(valid, aliases)):
             raise ValueError("invalid project or alias")
-    return {name: list(dict.fromkeys([name, *aliases])) for name, aliases in projects.items()}
+    return {name: list(dict.fromkeys([name, *projects[name]])) for name in sorted(projects)}
 
 
-def plan_policy(policy, pages, metadata, changes):
-    """Optionally link a supplied replacement decision to its predecessors."""
-    from datetime import date
+def effective_settings(config):
+    """Snapshot exactly the settings used to produce the ordered changes."""
+    settings = {"projects": migration_settings(config)}
+    if "policy" not in config:
+        return settings
+    policy = config["policy"]
     keys = {"path", "predecessors", "title", "scope", "effective", "body"}
     if not isinstance(policy, dict) or set(policy) != keys:
         raise ValueError("invalid replacement policy configuration")
@@ -41,7 +48,14 @@ def plan_policy(policy, pages, metadata, changes):
     if any(not isinstance(p, str) or not re.fullmatch(r"wiki/decisions/[\w.-]+\.md", p)
            for p in paths) or len(set(paths)) != len(paths):
         raise ValueError("expected distinct decision paths")
-    effective = date.fromisoformat(policy["effective"]).isoformat()
+    settings["policy"] = dict(policy, predecessors=list(predecessors),
+                              effective=date.fromisoformat(policy["effective"]).isoformat())
+    return settings
+
+
+def plan_policy(policy, pages, metadata, changes):
+    """Optionally link a supplied replacement decision to its predecessors."""
+    target, predecessors, effective = policy["path"], policy["predecessors"], policy["effective"]
     if target in pages:
         if all(metadata.get(p, {}).get("superseded_by") == target for p in predecessors):
             return
@@ -115,10 +129,33 @@ def split_catalog(path,text):
     return changes
 
 
+def storage_pages(root):
+    """Fail closed on incomplete walks. Preserve exact UTF-8 bytes, including CRLF."""
+    def fail(error):
+        raise error
+
+    pages = {}
+    with _directory(Path(root) / "wiki") as wiki:
+        for folder, dirs, files, fd in os.fwalk(".", dir_fd=wiki, onerror=fail):
+            for name in dirs:
+                if not stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                    raise ValueError("unsafe wiki directory")
+            for name in files:
+                if name.endswith(".md"):
+                    with _regular_file(fd, name) as handle:
+                        version = _fingerprint(os.fstat(handle.fileno()))
+                        pages[(Path("wiki") / folder / name).as_posix()] = handle.read().decode("utf-8")
+                        _unchanged(handle, fd, name, version)
+    return dict(sorted(pages.items()))
+
+
 def plan_storage(root, *, config=None):
-    config = {} if config is None else config
-    projects = migration_settings(config)
-    root=Path(root);pages={p.relative_to(root).as_posix():p.read_text() for p in sorted((root/'wiki').rglob('*.md'))}
+    settings = effective_settings({} if config is None else config)
+    return plan_pages(storage_pages(root), settings)
+
+
+def plan_pages(pages, config):
+    projects = config["projects"]
     metadata={p:(parse_frontmatter(t) or {}) for p,t in pages.items()}
     changes={};groups={name:[] for name in projects};ambiguous=[]
     for path,meta in metadata.items():

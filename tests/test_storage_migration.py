@@ -86,7 +86,8 @@ class StorageMigrationTests(GitVaultTestCase):
         config = {**self.config, "policy": {
             "path": policy, "predecessors": [old, immediate], "title": "Seed index",
             "scope": "orchard", "effective": "2025-02-01", "body": "Sort seed packets by season."}}
-        result=migrate(self.root,True,config=config)
+        preview = migrate(self.root, config=config)
+        result = migrate(self.root, True, config=config, preview_id=preview["preview_id"])
         groups=[{c['path'] for c in read_manifest(self.root,op['operation_id'])['changes']} for op in result['operations']]
         self.assertTrue(any({old,immediate,policy}<=group for group in groups))
 
