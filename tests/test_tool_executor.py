@@ -11,6 +11,20 @@ except ImportError:
 
 
 class ToolExecutorTests(VaultTestCase):
+    def test_stale_page_error_does_not_expose_arbitrary_handler_details(self):
+        from second_brain_mcp.server import Vault
+        from second_brain_mcp.tool_executor import ToolExecutor
+
+        _temp_dir, root = self.make_root()
+        vault = Vault(root)
+        executor = ToolExecutor(vault)
+        for error in (ValueError("source_changed PRIVATE-DETAIL"), RuntimeError("source_changed")):
+            with self.subTest(error=error), patch.object(Vault, "read_page_snapshot", side_effect=error):
+                result = executor.execute("read_page", {"path": "wiki/index.md"})
+                self.assertTrue(result.is_error)
+                self.assertIsNone(result.structured_content)
+                self.assertEqual(result.content, [{"type": "text", "text": "internal tool error"}])
+
     def test_search_wiki_serializes_structured_content(self):
         from second_brain_mcp.server import Vault
         from second_brain_mcp.tool_executor import ToolExecutor
