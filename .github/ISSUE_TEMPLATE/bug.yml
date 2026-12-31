@@ -8,6 +8,20 @@ body:
         Use invented examples, including in the title. Omit real notes, full logs,
         tokens, credentials, private URLs, absolute paths, host settings and
         model transcripts. Never upload a vault.
+
+        For setup or indexing problems, you can include the relevant reason codes
+        from the [offline report](https://github.com/pcristin/second-brain-mcp/blob/main/docs/configuration.md#share-a-setup-diagnostic).
+        Review the output first. Omit counts if they reveal private information.
+        Here is a synthetic example.
+
+        ```text
+        Setup and indexing - healthy
+        server 0.9.0  mcp 2.2.0  python 3.12.3  sqlite 3.45.1
+        stdio  read_only  provider disabled  index fresh
+        documents 1  chunks 1
+        provider_disabled - Use local search. No provider is needed.
+        slo_insufficient_data - Wait for normal use to supply more samples.
+        ```
   - type: input
     id: versions
     attributes:

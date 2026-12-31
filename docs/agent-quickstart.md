@@ -179,6 +179,10 @@ decisions and tracked tasks. These filters leave client permissions unchanged.
 
 ## Troubleshooting and removal
 
+For setup and indexing questions, run the
+[offline diagnostic](configuration.md#share-a-setup-diagnostic). It works even
+when the server is stopped. Keep the command, paths and detailed logs private.
+
 - **Existing directory** · A fresh vault needs a new directory. For an existing
   Second Brain Git vault, pass its real path with `--vault`. The setup script
   never adopts a vault from `SECOND_BRAIN_ROOT`.

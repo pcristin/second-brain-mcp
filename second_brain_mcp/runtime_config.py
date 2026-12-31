@@ -6,6 +6,11 @@ import re
 from urllib.parse import urlsplit
 
 
+def enabled(environ, name):
+    """Read an HTTP service opt-in without exposing the raw setting."""
+    return environ.get(name, "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def vault_root(environ=None):
     env = os.environ if environ is None else environ
     value = env.get("SECOND_BRAIN_ROOT")

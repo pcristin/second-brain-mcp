@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import shutil
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -25,7 +27,6 @@ def release_id(root: Path) -> str:
     fallback enumerates the runtime package and recognized root manifests.
     """
     repository = Path(root).expanduser().resolve()
-    digest = hashlib.sha256(b"second-brain-release-v1\0")
     try:
         result = subprocess.run(
             ["git", "-C", str(repository), "ls-files", "-z"],
@@ -39,7 +40,38 @@ def release_id(root: Path) -> str:
     candidates = _tracked_runtime_files(result) if result and result.returncode == 0 else []
     if not candidates:
         candidates = _filesystem_runtime_files(repository)
+    return _digest_files(repository, candidates)
 
+
+def diagnostic_release_id() -> str:
+    """Use the service's tracked paths without running hooks or inheriting Git overrides."""
+    repository = Path(__file__).resolve().parents[1]
+    candidates = []
+    if (repository / ".git").exists():
+        # Honor custom installations, without looking in the caller's working
+        # directory through a relative or empty search path entry.
+        directories = os.get_exec_path() + os.defpath.split(os.pathsep)
+        search = os.pathsep.join(p for p in directories if os.path.isabs(p))
+        git = shutil.which("git", path=search)
+        if not git:
+            raise ValueError("release identity unavailable")
+        try:
+            with open(os.devnull, "rb") as empty:
+                result = subprocess.run(
+                    [git, "--no-optional-locks", "-c", "core.fsmonitor=false",
+                     "-c", "core.hooksPath=" + os.devnull, "-C", str(repository), "ls-files", "-z"],
+                    env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                         "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1"},
+                    stdin=empty, capture_output=True, check=True, timeout=5,
+                )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError("release identity unavailable") from error
+        candidates = _tracked_runtime_files(result)
+    return _digest_files(repository, candidates or _filesystem_runtime_files(repository))
+
+
+def _digest_files(repository, candidates):
+    digest = hashlib.sha256(b"second-brain-release-v1\0")
     for relative, path in sorted(candidates, key=lambda item: item[0]):
         digest.update(relative.encode("utf-8", errors="surrogateescape"))
         digest.update(b"\0")

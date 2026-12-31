@@ -364,6 +364,56 @@ requests to judge latency or success rates. Each entry in
 server running normally while it collects evidence. A measured failure
 still degrades health even when other checks need more samples.
 
+### Share a setup diagnostic
+
+Run the offline check from the installed checkout with its locked Python
+environment. Supply the actual vault directory and the transport you use.
+It works on a read-only POSIX mount. Keep the command line private.
+
+```sh
+.venv/bin/python -I scripts/diagnose.py --vault "$SECOND_BRAIN_ROOT" --transport stdio
+.venv/bin/python -I scripts/diagnose.py --vault "$SECOND_BRAIN_ROOT" --transport http --json
+```
+
+For stdio, add `--write` only if your launcher uses that flag. It describes
+the setup and grants no permissions. For HTTP, run with the same process
+settings as your service. Unset write and provider switches default to off.
+The report describes the selected configuration. It cannot discover another
+process's settings, confirm authentication or test provider connectivity.
+It starts no server, indexing job or provider call and records no traffic.
+
+Text omits unmeasured counts. JSON includes them as `null` and adds a
+schema version. Both formats use the same allowlist. Review them before
+sharing. An issue usually needs just the relevant codes. Even aggregate
+counts can be private. Never attach the command, raw health output or logs.
+
+| Code | What to do |
+| --- | --- |
+| `provider_disabled` | Use local search. A local-only installation can be healthy without embeddings. |
+| `index_fresh` | Keep using the current index. Freshness also appears in the index field when other codes apply. |
+| `index_missing`, `index_unavailable` | Check the selected vault and whether indexing has run. Retry during an idle period. Keep existing files intact. |
+| `retrieval_stale` | Check the last local refresh before relying on search. |
+| `queue_progressing` | Wait for the running batch or bounded retry. Older failed rows can remain in the counts. |
+| `vectors_pending`, `queue_stalled`, `queue_failed` | Inspect the worker and last batch locally. Check configuration before any retry. |
+| `embedding_config_missing`, `provider_config_invalid` | Check provider settings privately. Leave external access disabled unless you intend to use it. |
+| `slo_insufficient_data` | Wait for normal use. There are too few current-release samples to judge performance. |
+| `slo_status_unknown`, `slo_failing` | Inspect the local metrics file or measured failure before drawing conclusions. |
+
+The command hashes Markdown locally and checks a bounded in-memory copy of
+the retrieval database. It leaves the database and its schema untouched.
+Busy or WAL databases, files over 256 MiB and unsafe entries can make the
+index unavailable for this check. Queue counts cover the configured embedding
+space. In a Git checkout the only external command is a read-only
+`git ls-files` on the application to match the service's release identity.
+Metrics cover that release's last 24 hours. The command scans the last
+16 MiB of the journal and checks the preceding byte for a newline.
+If a truncated journal does not reach the
+start of the window, the result is unverified.
+
+Exit 0 means the report was produced. Inspect `status` for findings.
+Exit 1 means the vault or diagnostic was unavailable. Exit 2 means the
+arguments were invalid. Errors use fixed messages in the requested format.
+
 ## Standard backups and safe restores
 
 Use a private archive directory. A standard backup includes wiki pages,
