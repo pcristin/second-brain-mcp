@@ -122,6 +122,9 @@ uv run --locked python scripts/verify_release_candidate.py --revision HEAD
 
 The production smoke script requires a service you control and can use
 provider-backed retrieval. The local release checks work with synthetic data.
+Before proposing a release, [rehearse an upgrade and rollback](docs/upgrades.md)
+and prepare a private draft with the exact revision and passing checks.
+Get explicit maintainer approval before creating a tag or publishing a release.
 
 ### Read retrieval scores
 
