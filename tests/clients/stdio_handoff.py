@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -91,7 +92,9 @@ async def exercise(home):
             return {row["path"] for row in result["structuredContent"]["recommended_context"]}
 
         def committed(path, revision):
-            assert run("git", "-C", vault, "rev-parse", "HEAD").decode().strip() == revision
+            assert re.fullmatch("[0-9a-f]{4,64}", revision)
+            expected = run("git", "-C", vault, "rev-parse", "--verify", revision + "^{commit}")
+            assert run("git", "-C", vault, "rev-parse", "HEAD") == expected
             return run("git", "-C", vault, "show", "HEAD:" + path)
 
         before = await recall(4)
@@ -130,9 +133,11 @@ async def exercise(home):
 
 
 if __name__ == "__main__":
-    if not __debug__ or sys.platform != "linux" or any(
-        name != "lo" for _, name in socket.if_nameindex()
-    ):
+    try:
+        isolated = sys.platform == "linux" and {name for _, name in socket.if_nameindex()} == {"lo"}
+    except OSError:
+        isolated = False
+    if not __debug__ or not isolated:
         sys.exit("Run with assertions enabled in an isolated Linux network namespace.")
     try:
         with tempfile.TemporaryDirectory() as tmp:

@@ -52,10 +52,10 @@ Codex app server's experimental tool-call API without starting a model turn.
 Run it in a network namespace with only the loopback interface.
 
 ```sh
-unshare --net .venv/bin/python -I tests/clients/stdio_handoff.py
+unshare --user --map-root-user --net .venv/bin/python -I tests/clients/stdio_handoff.py
 ```
 
-If your system disallows network namespaces, use an offline Linux container
+If your system disallows user or network namespaces, use an offline Linux container
 with only loopback and run the Python command there. This optional check is
 separate from CI. Keep CLI logs, generated configurations and full paths local.
 

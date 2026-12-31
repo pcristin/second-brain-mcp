@@ -73,6 +73,10 @@ class LiveHandoffTests(unittest.IsolatedAsyncioTestCase):
     def git(self, *args):
         return subprocess.check_output(["git", *args], cwd=self.root)
 
+    def resolve(self, revision):
+        self.assertRegex(revision, r"^[0-9a-f]{4,64}$")
+        return self.git("rev-parse", "--verify", f"{revision}^{{commit}}")
+
     @asynccontextmanager
     async def sessions(self, *, http_writes):
         settings = NativeServerSettings.from_env({
@@ -123,9 +127,9 @@ class LiveHandoffTests(unittest.IsolatedAsyncioTestCase):
         return {item["path"] for item in result["recommended_context"]}
 
     async def check_commit(self, reader, path, revision, parent, text):
-        self.assertEqual(self.git("rev-parse", "HEAD").decode().strip(), revision)
-        self.assertEqual(self.git("rev-parse", "HEAD^").decode().strip(), parent)
-        raw = self.git("show", f"{revision}:{path}")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.resolve(revision))
+        self.assertEqual(self.git("rev-parse", "HEAD^"), self.resolve(parent))
+        raw = self.git("show", f"HEAD:{path}")
         digest = hashlib.sha256(raw).hexdigest()
         page = await self.call(reader, "read_page", path=path, expected_content_sha256=digest)
         self.assertEqual(page["content_sha256"], digest)
