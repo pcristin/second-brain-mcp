@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from second_brain_mcp.viewer_index import ViewerIndex
+from second_brain_mcp.viewer_page import citation
 from second_brain_mcp.wiki_reader import WikiReader
 from tests import test_browse_viewer as browse
 
@@ -80,6 +81,26 @@ class DecisionTests(TestCase):
         self.assertEqual(pinned["validity"]["valid_until"], "")
         self.assertNotIn(NEW, json.dumps(pinned))
         self.assertEqual(files, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+
+    def test_inactive_citations_keep_explicit_dates_and_never_borrow_replacement_dates(self):
+        self.write(NEW, "NewCanary", "Unrelated.", valid_from="2020-05-01", supersedes=OLD)
+        for state in ("archived", "draft", "paused", "resolved"):
+            for until in ("", "2020-03-01"):
+                digest = self.write(OLD, "Paint", "Old.", status=state, valid_from="2020-01-31",
+                                    valid_until=until, superseded_by=NEW)
+                direct = WikiReader(self.root).open_page(OLD, expected_content_sha256=digest)
+                self.assertEqual(direct["validity"], dict(status=state, valid_from="2020-01-31",
+                                                          valid_until=until))
+                html = citation(direct)
+                self.assertIn("January 31, 2020", html)
+                self.assertEqual("March 1, 2020" in html, bool(until))
+                self.assertNotIn("NewCanary", html)
+                self.assertNotIn("May 1, 2020", html)
+                history = self.history()
+                self.assertEqual(history["valid_from"], "2020-01-31")
+                self.assertEqual(history["valid_until"], until)
+                self.assertEqual(history["problem"], "inactive")
+                self.assertIsNone(history["next"])
 
     def test_never_infer_dates_from_creation_or_print_unparsed_values(self):
         self.write(OLD, "Paint", "Blue.", superseded_by=NEW)

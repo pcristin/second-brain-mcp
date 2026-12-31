@@ -81,10 +81,10 @@ class DecisionHistory:
                        valid_from="", valid_until="", problem="", choice=None, previous=None, next=None)
         if not keys:
             return dict(history, problem="limit", status="uncertain")
-        if history["status"] != "active":
-            return dict(history, problem="inactive")
         records, starts, ends = [], {}, {}
-        for key in keys:
+        # Always preserve the cited file's own bounds, even when it is
+        # inactive or a neighbor prevents a unique choice.
+        for key in [path, *(other for other in keys if other != path)]:
             fields = self.pages[key].decision
             try:
                 start = starts[key] = parse_temporal_timestamp(fields["valid_from"], field="valid_from")
@@ -93,6 +93,10 @@ class DecisionHistory:
                 return dict(history, problem="invalid", status="uncertain")
             if start and end and end <= start:
                 return dict(history, problem="invalid", status="uncertain")
+            if key == path:
+                history.update(valid_from=_format(start), valid_until=_format(end))
+                if history["status"] != "active":
+                    return dict(history, problem="inactive")
             records.append(dict(path=key, scope=page.scope, trust_zone=fields["trust_zone"], valid_from=start,
                                 valid_until=end, superseded_by=sorted(self.after[key])))
 
@@ -118,7 +122,7 @@ class DecisionHistory:
                     return dict(history, problem="invalid", status="uncertain")
 
         start, end = starts[path], ends[path]
-        history.update(valid_from=_format(start), valid_until=_format(end))
+        history["valid_until"] = _format(end)
         if len(self.before[path]) == 1:
             history["previous"] = ref(next(iter(self.before[path])))
         if self.after[path]:

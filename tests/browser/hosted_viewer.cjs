@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const https = require("node:https");
 const { chromium } = require("playwright-core");
 
-async function exercise(browser, { url, key, previous, digest, browse }) {
+async function exercise(browser, { url, key, previous, digest, browse, source_digest }) {
   // The test certificate is self-signed and only the fixture URL is allowed.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const allowed = new Set([
@@ -78,7 +78,14 @@ async function exercise(browser, { url, key, previous, digest, browse }) {
     assert.match(new URL(page.url()).search, /^\?v=[a-f0-9]{32}$/);
     await page.getByRole("link", { name: "Show current" }).click();
     await page.getByRole("heading", { name: "Current decision" }).waitFor();
-    assert.match(await page.locator(".passage").innerText(), /ribbed clips/);
+    const excerpt = await page.locator(".passage").innerText();
+    assert.match(excerpt, /ribbed clips/);
+    assert.equal(await page.locator(".timeline code").getAttribute("title"), "SHA-256 " + source_digest);
+    await page.getByRole("link", { name: "Read source paragraph" }).click();
+    assert.equal(await page.locator("article #passage:target").innerText(), excerpt);
+    assert.equal(await page.locator("aside code").last().innerText(), source_digest);
+    await page.getByRole("link", { name: "Moon garden markers", exact: true }).click();
+    await heading.waitFor();
     await page.locator("article a").click();
     expectedTitle = "Field notes from the dusk trial";
     assert.equal(await page.locator("h1").textContent(), expectedTitle);

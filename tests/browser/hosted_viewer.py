@@ -120,7 +120,9 @@ def main():
             running(proxy, log, ready, cwd=root),
         ):
             before = snapshot(vault)
-            data = dict(url=origin + "/viewer/", key=key, browse=True)
+            replacement, = vault.rglob("2026-06-01-moonflower-clips.md")
+            data = dict(url=origin + "/viewer/", key=key, browse=True,
+                        source_digest=hashlib.sha256(replacement.read_bytes()).hexdigest())
             subprocess.run(["node", Path(__file__).with_suffix(".cjs")], input=json.dumps(data),
                            text=True, check=True, env=dict(os.environ, CHROME_PATH=browser), timeout=60)
             assert before == snapshot(vault)
