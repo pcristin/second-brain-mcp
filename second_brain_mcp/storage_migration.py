@@ -8,6 +8,7 @@ import re
 import stat
 import uuid
 from .backup_export import _directory, _fingerprint, _regular_file, _unchanged
+from .backup_export import checked_local_path as migration_path
 from .frontmatter import parse_frontmatter,yaml_scalar
 from .gardening_renderers import parse_page,replace_frontmatter
 from .memory_operations import FileChange
@@ -137,20 +138,6 @@ def split_catalog(path,text):
     rendered = append_block(rendered, '# '+meta.get('title','Catalog')+'\n\nHistorical evidence catalog, split without changing its contents. Parts in order reproduce the original body exactly. These are historical references, not current issue status.\n\n'+'\n'.join(links)+'\n')
     changes.append(FileChange(path,digest(text.encode()),rendered.encode()))
     return changes
-
-
-def migration_path(path):
-    """Normalize parent components only after checking the path they cancel."""
-    path = Path(path).absolute()
-    result = Path(path.anchor)
-    for part in path.parts[1:]:
-        if part == "..":
-            # Lexically removing link/.. can silently redirect the migration.
-            with _directory(result, search_only=True):
-                result = result.parent
-        else:
-            result /= part
-    return result
 
 
 def storage_pages(root):

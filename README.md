@@ -87,6 +87,10 @@ no listening port, follow the [stdio setup](docs/agent-quickstart.md).
 You need **Python 3.12**, **Git** and [uv](https://docs.astral.sh/uv/).
 Clone this repository, open its directory and run the following in a POSIX shell.
 
+Already have a folder of notes? [Preview a Markdown folder](docs/markdown-preview.md)
+before creating a vault. The offline command counts duplicate titles, ambiguous
+links and notes that need manual review. It leaves your files in place.
+
 ```sh
 uv sync --locked --no-install-project
 export SECOND_BRAIN_ROOT="$HOME/.local/share/second-brain"
