@@ -74,6 +74,56 @@ async function exercise(browser, { url, code, edit }) {
       }
     }
   }
+  async function decisions() {
+    const panel = page.getByRole("region", { name: "Decision history" });
+    const asOf = panel.getByLabel("As of (UTC)");
+    const source = link("Read source paragraph");
+    const cited = page.locator("aside code").last();
+    const excerpt = panel.locator(".passage");
+    const status = page.locator(".status");
+    const clips = "Ribbed clips for moonflowers";
+    const old = "Moon garden markers";
+    const original = await cited.innerText();
+    const replacement = (await panel.locator("code").getAttribute("title")).split(" ")[1];
+    assert.match(replacement, /^[a-f0-9]{64}$/);
+    assert.notEqual(replacement, original);
+    assert.equal(await status.innerText(), "Superseded");
+    assert.match(await excerpt.innerText(), /Use ribbed clips/);
+    assert.equal(await panel.locator(".version").innerText(), clips);
+    async function check(day) {
+      await asOf.fill(day);
+      await panel.getByRole("button", { name: "Check date" }).press("Enter");
+      await panel.locator('time[datetime="' + day + '"]').waitFor();
+      assert.ok(!page.url().includes(day));
+      assert.equal(await page.locator("script").count(), 0);
+      assert.equal(await cited.innerText(), original);
+    }
+    await check("2026-04-17");
+    assert.match(await panel.innerText(), /No visible version/);
+    assert.equal(await source.count(), 0);
+    await check("2026-05-31");
+    assert.match(await excerpt.innerText(), /Use triangular markers/);
+    assert.equal(await panel.locator("code").getAttribute("title"), "SHA-256 " + original);
+    await layouts("browse-historical");
+    await check("2026-06-01");
+    assert.match(await excerpt.innerText(), /Use ribbed clips/);
+    const expected = await excerpt.innerText();
+    await source.press("Enter");
+    await title(clips);
+    assert.equal(await status.innerText(), "Current");
+    assert.equal(await asOf.inputValue(), "2026-06-01");
+    assert.equal(await cited.innerText(), replacement);
+    assert.equal(await page.locator("article #passage:target").innerText(), expected);
+    assert.ok(await page.locator("#passage").evaluate(el => document.activeElement === el));
+    await screenshot(page, "browse-passage");
+    await link(old).click();
+    await title(old);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await link("Show current").click();
+    await panel.getByRole("heading", { name: "Current decision" }).waitFor();
+    assert.equal(await asOf.inputValue(), "");
+    await page.setViewportSize({ width: 1360, height: 900 });
+  }
   async function explore() {
     const home = page.url();
     await page.emulateMedia({ forcedColors: "active" });
@@ -177,6 +227,11 @@ async function exercise(browser, { url, code, edit }) {
     await result("Seed trays").click();
     await title("Page changed");
     assert.ok(!(await page.content()).includes(edit.update.trim()));
+    await link("Refresh citation").click();
+    await title("Seed trays");
+    assert.ok((await page.locator("article").innerText()).includes(edit.update.trim()));
+    await page.goBack();
+    await title("Page changed");
     await link("Back to results").click();
     await result("Seed trays").click();
     assert.ok((await page.locator("article").innerText()).includes(edit.update.trim()));
@@ -210,6 +265,7 @@ async function exercise(browser, { url, code, edit }) {
     await title("Moon garden markers");
     assert.match(await page.locator("article").innerText(), /three corners of a triangle/);
     await layouts("browse-decision");
+    await decisions();
     await page.locator("article a").filter({ hasText: "Field notes from the dusk trial" }).click();
     await title("Field notes from the dusk trial");
     assert.match(await page.locator("article").innerText(), /All six could tell the triangle/);

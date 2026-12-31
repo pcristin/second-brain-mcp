@@ -31,7 +31,10 @@ Open the printed local address and paste the access code. Browse **projects**
 → **maps** to compare two planting maps, or open **All folders** to find the
 decision. Why did the volunteers
 choose triangular markers? Open **Moon garden markers**, then follow **Field
-notes from the dusk trial** to see what they observed. The [read-only viewer](docs/configuration.md#search-and-browse-a-wiki)
+notes from the dusk trial** to see what they observed. Back on the decision,
+check May 31, 2026 and June 1, 2026 to see when ribbed clips replaced the
+triangles. **Read source paragraph** opens the exact version for that date.
+The [read-only viewer](docs/configuration.md#search-and-browse-a-wiki)
 removes the sample vault after ten minutes or when you press Ctrl+C. Omit
 `--browse` to open just the verified decision.
 

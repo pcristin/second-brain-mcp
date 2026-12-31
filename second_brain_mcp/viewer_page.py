@@ -136,9 +136,20 @@ def _created(value):
     return f'<time datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time>'
 
 
-def citation(page, *, hosted=False, base="/viewer/", back="", related="", links=()):
-    body = render_markdown(page["content"], title=page["title"], links=links)
-    status = escape(page["status"].capitalize())
+def _effective(history):
+    def when(value):
+        return _created(value) if len(value) == 10 else escape(value.replace("T", " ").replace("Z", " UTC"))
+
+    start, end = history["valid_from"], history["valid_until"]
+    text = f"Effective from {when(start)}" if start else "Start unknown"
+    return text + (f" until {when(end)}" if end else "")
+
+
+def citation(page, *, hosted=False, base="/viewer/", back="", related="", links=(), timeline=""):
+    body = render_markdown(page["content"], title=page["title"], links=links, identify_passage=bool(timeline))
+    history = page.get("decision") or page.get("validity")
+    status = escape((history or page)["status"].capitalize())
+    dates = _effective(history) if history else _created(page["created"])
     route = (f'<a class="back" href="{back}">{_icon("arrow-right")}Back to results</a>' if back else "")
     scope = f' · {escape(page["scope"])}' if back else ""
     return _layout(f"""<div class="cover">
@@ -148,18 +159,19 @@ def citation(page, *, hosted=False, base="/viewer/", back="", related="", links=
       <div class="kind">{_icon("file-text")}{escape(page["page_type"])}{scope}</div>
       <h1 dir="auto">{escape(page["title"])}</h1>
       <div class="meta"><span class="status">{status}</span>
-      {_icon("calendar-days")}{_created(page["created"])}</div>
+      <span class="effective">{_icon("calendar-days")}<span>{dates}</span></span></div>
     </div>
     {_icon("network")}
   </div>
 </div>
 <div class="wrap columns">
   <div>
+    {timeline}
     <article aria-label="Page text" dir="auto">{body or '<p>This page has no body text.</p>'}</article>
     {related}
   </div>
   <aside aria-labelledby="source">
-    <h2 id="source">{_icon("badge-check")}Verified source</h2>
+    <h2 id="source">{_icon("badge-check")}{"Verified citation" if history else "Verified source"}</h2>
     <dl>
       <dt>Wiki path</dt><dd><code>{escape(page["path"])}</code></dd>
       <dt>SHA-256</dt><dd><code>{escape(page["content_sha256"])}</code></dd>

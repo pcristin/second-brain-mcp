@@ -19,6 +19,8 @@ scope: global
 observed_at: ISO-8601
 valid_from: YYYY-MM-DD
 valid_until: YYYY-MM-DD
+supersedes: []
+superseded_by: []
 source_uri: https://example.test/evidence
 trust_zone: protected|canonical|reviewed|external|untrusted
 retention: permanent|standard|ephemeral|30d
@@ -30,6 +32,14 @@ The provenance, temporal, trust, retention, and lineage fields are optional for
 older pages. New `save_memory` and `capture_memory` writes populate safe
 defaults. Caller-supplied values are authoritative and validated before model
 classification.
+
+An effective interval includes `valid_from` and excludes `valid_until`.
+Dates and naive timestamps use UTC. `update_memory` records the previous
+and next wiki paths in `supersedes` and `superseded_by` respectively.
+The [browser](docs/configuration.md#check-which-decision-applied) accepts
+exact paths such as `wiki/decisions/markers.md`, including single paths
+and lists. A dated replacement can supply the previous decision's missing
+end. A creation date never supplies a missing start.
 
 ## Structured Claims
 

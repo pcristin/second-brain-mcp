@@ -6,6 +6,7 @@ from threading import Lock
 
 from .memory_capture import PAGE_TYPES
 from .viewer_browse import browse_page, recovery, results
+from .viewer_history import check_date
 
 
 @dataclass
@@ -27,6 +28,8 @@ class _Pin:
     path: str
     digest: str
     origin: _Results
+    revision: str = ""
+    as_of: str = ""
 
 
 class Navigation:
@@ -76,6 +79,14 @@ class Navigation:
             target = replace(self._origin(view), page=int(page), focus="", list_id="")
             return self._remember(self._views, target, 128)
 
+    def check_decision(self, view, as_of):
+        check_date(as_of)
+        with self._lock:
+            pin = self._visited.get(view)
+            if not pin or not pin.revision:
+                raise ValueError("expired_view")
+            return self._remember(self._pins, replace(pin, as_of=as_of), 4096)
+
     def render(self, key):
         with self._lock:
             # Keep the pages actually opened separate from the much larger
@@ -102,26 +113,38 @@ class Navigation:
                 nonlocal issued
                 issued += 1
                 origin = view if pin else replace(view, focus=ref["path"])
-                target = _Pin(ref["path"], ref["content_sha256"], origin)
+                target = _Pin(ref["path"], ref["content_sha256"], origin,
+                              ref.get("revision", ""), ref.get("as_of", ""))
                 # A single page can have thousands of backlinks. Its first
                 # target must still work when its final one has been emitted.
                 return self._remember(self._pins, target, max(4096, issued))
 
             if pin:
                 back = self._remember(self._views, replace(view), 128)
-                return self._open(pin, link, back)
+                return self._open(pin, link, back, key)
             return self._results(view, link, key)
 
-    def _open(self, pin, link, back):
+    def _open(self, pin, link, back, key):
         try:
-            page = self.index.open_page(pin.path, expected_content_sha256=pin.digest)
+            page = self.index.open_page(pin.path, expected_content_sha256=pin.digest,
+                                        as_of=pin.as_of, expected_revision=pin.revision)
         except ValueError as exc:
             if str(exc) == "source_changed":
-                return 409, recovery(self.base, "Page changed",
-                                     "Return to the results and open the current version.", back)
+                try:
+                    digest, revision = self.index.refresh(pin.path)
+                except ValueError:
+                    pass
+                else:
+                    fresh = replace(pin, digest=digest, revision=revision)
+                    refresh = self._remember(self._pins, fresh, 4096)
+                    return 409, recovery(self.base, "Page changed",
+                                         "The file or its decision history changed. Check the new citation "
+                                         "before using it.", back, refresh)
             return 404, recovery(self.base, "Page unavailable",
                                  "This page is no longer available in this view.", back)
-        return 200, browse_page(self.base, page, back, link)
+        if history := page.get("decision"):
+            self._visited[key] = replace(pin, revision=history["revision"])
+        return 200, browse_page(self.base, page, back, link, key)
 
     def _results(self, view, link, key):
         try:

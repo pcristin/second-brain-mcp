@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from scripts.view_wiki import demo
+from scripts.viewer_demo import populate
 
 
 def check_isolation(config, project):
@@ -146,7 +147,13 @@ services:
                            input=json.dumps(data), env=dict(os.environ, CHROME_PATH=browser),
                            check=True, text=True, timeout=60)
             start_viewer('    command: ["--demo", "--browse"]\n')
-            data = dict(url=origin + "/viewer/", key=replacement, browse=True)
+            # Build the expected source bytes outside the mounted vault.
+            expected = root / "expected"
+            demo(expected)
+            populate(expected)
+            clips = expected / "wiki/decisions/2026-06-01-moonflower-clips.md"
+            data = dict(url=origin + "/viewer/", key=replacement, browse=True,
+                        source_digest=hashlib.sha256(clips.read_bytes()).hexdigest())
             subprocess.run(["node", Path(__file__).with_name("hosted_viewer.cjs")],
                            input=json.dumps(data), env=dict(os.environ, CHROME_PATH=browser),
                            check=True, text=True, timeout=60)

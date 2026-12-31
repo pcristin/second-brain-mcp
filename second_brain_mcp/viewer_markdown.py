@@ -95,7 +95,24 @@ def markdown_text(content: str, *, title: str, mentions=()) -> str:
     return visible
 
 
-def render_markdown(content: str, *, title: str, links=()) -> str:
+def _passage(tag, line):
+    return tag in {"p", "blockquote"} and not line.startswith("Related:")
+
+
+def first_paragraph(content, *, title, mentions):
+    """First paragraph or quote in the projected text, using the renderer's blocks."""
+    content, labels = _preserve_mentions(content, mentions)
+    for tag, group in groupby(_blocks(content, title, labels), key=lambda item: item[0]):
+        lines = [text for _, text in group]
+        if _passage(tag, lines[0]):
+            text = " ".join(_inline(line, plain=True) for line in lines)
+            if labels:
+                text = _TOKEN.sub(lambda item: labels[int(item[1])][0], text)
+            return text if len(text) <= 240 else text[:239].rstrip() + "…"
+    return ""
+
+
+def render_markdown(content: str, *, title: str, links=(), identify_passage=False) -> str:
     """Render the note body, leaving the main heading to the page template."""
     content, labels = _preserve_mentions(content, links)
     parts = []
@@ -105,8 +122,13 @@ def render_markdown(content: str, *, title: str, links=()) -> str:
             items = "".join(f"<li>{_inline(line)}</li>" for line in lines)
             parts.append(f"<{tag}>{items}</{tag}>")
         elif tag in {"p", "blockquote"}:
-            body = " ".join(_inline(line) for line in lines)
-            parts.append(f"<{tag}>{body}</{tag}>")
+            paragraph = list(lines)
+            anchor = ""
+            if identify_passage and _passage(tag, paragraph[0]):
+                anchor = ' id="passage" tabindex="-1"'
+                identify_passage = False
+            body = " ".join(_inline(line) for line in paragraph)
+            parts.append(f"<{tag}{anchor}>{body}</{tag}>")
         elif tag == "pre":
             parts.extend(f"<pre><code>{escape(code)}</code></pre>" for code in lines)
         elif tag == "hr":
