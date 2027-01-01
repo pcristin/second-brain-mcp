@@ -151,9 +151,10 @@ def _candidate_claims(candidate: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _intact_array_line(source, admitted):
     """One slot for a shared line only if every object on it was admitted."""
-    spans = [c["source_span"] for c in admitted if c.get("source_span")]
-    if len(spans) < 2:
+    objects = [c for c, _ in admitted if c.get("source_span")]
+    if len(objects) < 2 or len({c.get("valid_from") for c in objects}) != 1:
         return None
+    spans = [c["source_span"] for c in objects]
     line = spans[0][0]
     if any(start != line or end != line for start, end, _ in spans):
         return None
@@ -162,6 +163,18 @@ def _intact_array_line(source, admitted):
     except json.JSONDecodeError:
         return None
     return line if isinstance(entries, list) and len(entries) == len(spans) else None
+
+
+def _eligible_spans(claims, source, instant, conflicted, warnings):
+    """Check every claim before grouping shared lines or admitting a page opening."""
+    for claim in claims:
+        if not current_claim(claim, instant) or _claim_key(claim) in conflicted:
+            continue
+        span = _claim_line_range(source, claim)
+        if span is None:
+            warnings.append(f"uncited_claim:{source['path']}")
+            continue
+        yield claim, span
 
 
 def _decision_claims(
@@ -180,14 +193,14 @@ def _decision_claims(
         source = sources.get(path)
         if source is None or str(source.get("metadata", {}).get("type", "")).casefold() not in {"decision", "project"}:
             continue
-        admitted = [claim for claim in _candidate_claims(candidate)
-                    if current_claim(claim, instant) and _claim_key(claim) not in conflicted]
+        admitted = list(_eligible_spans(_candidate_claims(candidate), source, instant, conflicted, warnings))
         intact = _intact_array_line(source, admitted)
-        for claim in admitted:
-            span = _claim_line_range(source, claim)
-            if span is None:
-                warnings.append(f"uncited_claim:{path}")
-                continue
+        shared_emitted = False
+        for claim, span in admitted:
+            if intact == span[0]:
+                if shared_emitted:
+                    continue
+                shared_emitted = True
             _add_item(
                 result,
                 citations,

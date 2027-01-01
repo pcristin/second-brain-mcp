@@ -2,6 +2,7 @@
 from collections import defaultdict
 import re
 
+from .claim_extraction import extract_page_claims
 from .project_briefing_content import (
     _NAVIGATION, _add_item, _candidate_claims, _claim_key, _frontmatter_lines,
 )
@@ -38,6 +39,20 @@ def _standalone(source, claim):
     if text[0].isspace() or claim_literal(text) != claim_literal(expected):
         return None
     return line, line, text
+
+
+def repeats_dispute(source, text, disputed):
+    """A second sentence on a line must not carry a disputed assertion back in."""
+    if not disputed or '.' not in text:
+        return False
+    # The general extractor allows periods inside names. Recheck each complete
+    # sentence separately for exclusion only, keeping the original quote intact.
+    for sentence in re.split(r'(?<=\.)\s+', text):
+        claims = extract_page_claims(source['path'], sentence,
+                                     metadata=source['metadata'], body=sentence)
+        if any(_claim_key(vars(claim)) in disputed for claim in claims):
+            return True
+    return False
 
 
 def project_conflicts(selection, sources, as_of, citations, warnings):

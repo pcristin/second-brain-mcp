@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-from .briefing_conflicts import project_conflicts
+from .briefing_conflicts import project_conflicts, repeats_dispute
 from .project_briefing_content import (
     _CHECKBOX,
     _add_item,
@@ -121,10 +121,13 @@ def build_project_briefing(
     include_recorded_candidates: bool = False,
     task_states: Mapping[str, str] | None = MappingProxyType({}),
 ) -> dict[str, Any]:
-    sources = {str(item["path"]): item for item in selected_documents
-               if item.get("trust_zone", "canonical") in TRUSTED_SUPERSESSION_ZONES}
-    goals = {item["path"]: item for item in selected_documents
-             if item.get("trust_zone") == "protected" and item["metadata"].get("type") == "goal"}
+    sources, goals = {}, {}
+    for item in selected_documents:
+        zone = str(item.get("trust_zone", "canonical")).casefold()
+        if zone in TRUSTED_SUPERSESSION_ZONES:
+            sources[item["path"]] = item
+        elif zone == "protected" and str(item["metadata"].get("type", "")).casefold() == "goal":
+            goals[item["path"]] = item
     all_candidates = [*selection["current"], *selection["historical"]]
     warnings.extend(selection.get("warnings", []))
     citations: dict[str, dict[str, Any]] = {}
@@ -144,6 +147,9 @@ def build_project_briefing(
         decisions.extend(recorded_decision_candidates(
             selection['current'], sources, citations, as_of=request['as_of'], conflicted=conflict_keys,
         ))
+    if conflict_keys:
+        decisions = [row for row in decisions
+                     if not repeats_dispute(sources[row[0]], row[2]["text"], conflict_keys)]
     questions: list[tuple[str, int, dict[str, Any]]] = []
     actions: list[tuple[str, int, dict[str, Any]]] = []
     for candidate in selection["current"]:

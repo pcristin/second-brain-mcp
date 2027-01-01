@@ -56,7 +56,7 @@ BRIEFING_GUIDANCE = (
 
 
 def explicit_goal(metadata):
-    return metadata.get("type") == "goal" and "task_tracking" in metadata
+    return str(metadata.get("type", "")).casefold() == "goal" and "task_tracking" in metadata
 
 
 def note_status(metadata, manageable):

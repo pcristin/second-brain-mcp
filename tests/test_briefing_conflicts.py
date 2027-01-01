@@ -235,6 +235,46 @@ class BriefingConflictTests(unittest.TestCase):
         row, = self.read()['current_decisions']
         self.assertEqual(json.loads(row['text']), live)
 
+    def test_compact_array_is_one_span_even_with_verification_enabled(self):
+        from second_brain_mcp.project_briefing_content import _decision_claims
+        from second_brain_mcp.vault_briefing import BriefingService, _document_source
+        items = [claim('green', subject='Garden hose'), claim('north', subject='Water tank')]
+        path = self.page('multi', structured(*items, indent=None), extra='valid_from: 2026-06-01')
+        name = path.relative_to(self.root).as_posix()
+        source = _document_source(name, path.read_bytes())
+        candidate = BriefingService.candidate(source)
+        rows = _decision_claims([candidate], {name: source}, set(), {}, '2026-06-05', warnings=[])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(json.loads(rows[0][2]['text']), items)
+        result = self.read(verify=True)
+        self.assertEqual([json.loads(i['text']) for i in result['current_decisions']], [items])
+        self.assertEqual(len(self.client.calls[0][0]['claims']), 1)
+
+    def test_same_line_with_distinct_dates_keeps_separate_claim_times(self):
+        a = claim('green', subject='Garden hose', valid_from='2026-04-01')
+        b = claim('north', subject='Water tank', valid_from='2026-05-01')
+        self.page('multi', structured(a, b, indent=None))
+        self.assertEqual([(i['effective_at'], json.loads(i['text'])) for i in self.read()['current_decisions']],
+                         [(b['valid_from'], b), (a['valid_from'], a)])
+
+    def test_compound_opening_cannot_repeat_a_disputed_fact_in_either_order(self):
+        self.page('a', structured(claim('enabled')))
+        self.page('b', structured(claim('disabled')))
+        gate = 'Garden gate is enabled.'
+        lamp = 'Garden lamp is red.'
+        extra = 'valid_from: 2026-06-01'
+        for line in (gate + ' ' + lamp, lamp + ' ' + gate):
+            self.page('compound', line + '\n', extra=extra)
+            for verify in (False, True):
+                with self.subTest(line=line, verify=verify):
+                    result = self.read(verify=verify)
+                    self.assertEqual(len(self.sides(result)), 2)
+                    self.assertEqual(result['current_decisions'], [])
+                    self.assertFalse(self.client.calls)
+        for line in (lamp, 'Garden gate is enabled in summer. ' + lamp):
+            self.page('compound', gate + '\n\n' + line + '\n', extra=extra)
+            self.assertEqual([i['text'] for i in self.read()['current_decisions']], [line])
+
     def test_protected_goal_offers_checkboxes_without_promoting_claims_or_restricted_tasks(self):
         self.page('gate', structured(claim('enabled')))
         self.page('goal', '- [ ] Check the hinge.\n\n' + structured(claim('disabled')), page_type='goal')
@@ -244,6 +284,11 @@ class BriefingConflictTests(unittest.TestCase):
         self.assertEqual([i['text'] for i in result['next_actions']], ['- [ ] Check the hinge.'])
         self.assertNotIn('disabled', json.dumps(result))
         self.assertNotIn('Restricted item', json.dumps(result))
+
+    def test_mixed_case_protected_goals_respect_explicit_tracking(self):
+        self.page('a', '- [ ] Water seedlings.\n', page_type='Goal', extra='trust_zone: Protected')
+        self.page('b', '- [ ] Untracked item.\n', page_type='GOAL', extra='task_tracking: explicit')
+        self.assertEqual([item['text'] for item in self.read()['next_actions']], ['- [ ] Water seedlings.'])
 
     def test_explicit_dispute_does_not_include_a_past_or_unrelated_prose_match(self):
         self.page('past', structured(claim('east', valid_until='2026-06-01')))
