@@ -57,6 +57,41 @@ class RecallAbstentionTests(GitVaultTestCase):
         result = self.recall("What is the admission price for Sequoia?")
         self.assertIn("wiki/price.md", [r["path"] for r in result["recommended_context"]])
 
+    def test_do_not_borrow_a_count_from_another_subject_or_a_calendar(self):
+        query = "How many kayaks can I rent at Otter Landing?"
+        self.page("kayak", "Otter Landing kayaks", "Kayaks are available near the boathouse.")
+        self.page("boat", "Otter Landing", "The boathouse has four canoes.")
+        self.page("date", "Otter Landing kayaks", "The kayaks arrived in 2023.")
+        result = self.recall(query)
+        self.assertFalse(result["recommended_context"])
+        self.page("kayak", "Otter Landing kayaks", "We have six available to rent.")
+        self.assertIn("wiki/kayak.md", [r["path"] for r in self.recall(query)["recommended_context"]])
+
+    def test_count_can_be_paraphrased_in_another_note(self):
+        self.page("trip", "Otter Landing kayaks", "Take the river path.")
+        self.page("rental", "Otter Landing rentals", "You can rent up to three boats.")
+        result = self.recall("How many kayaks can I rent at Otter Landing?")
+        self.assertIn("wiki/rental.md", [r["path"] for r in result["recommended_context"]])
+
+    def test_time_conjunction_and_distributive_are_not_values(self):
+        self.page("climbing", "Granite Club", "Each rope is inspected once we get back.")
+        for query in ("How many ropes did Granite Club order?",
+                      "How many times can I climb with Granite Club?"):
+            with self.subTest(query=query):
+                self.assertFalse(self.recall(query)["recommended_context"])
+
+    def test_payment_questions_require_more_than_an_unrelated_number(self):
+        self.page("cafe", "Holly Cafe", "We order lunch for six colleagues at Holly Cafe.")
+        self.page("food", "Holly Cafe menu", "The lunch menu changes at noon.")
+        for query in ("How much did we pay for lunch at Holly Cafe?",
+                      "What does Holly Cafe charge for lunch?"):
+            with self.subTest(query=query):
+                result = self.recall(query)
+                self.assertFalse(result["recommended_context"])
+                self.assertEqual(result["retrieval_selection"]["abstention"]["detail"], "price")
+        self.page("sale", "Holly Cafe", "Lunch was £42 for the group.")
+        self.assertTrue(self.recall("How much did we pay for lunch at Holly Cafe?")["recommended_context"])
+
     def test_quantity_questions_can_have_non_numeric_answers(self):
         for question, body in (
             ("How much is the Driftwood day pass?", "Driftwood day passes are free."),
@@ -81,12 +116,16 @@ class RecallAbstentionTests(GitVaultTestCase):
             ("What does Sequoia cost?", "price", "Tickets are €40."),
             ("What is Sequoia’s budget?", "price", "We got a grant of £500."),
             ("What is the delivery date for Sequoia?", "date", "Due next Monday."),
+            ("What time does Sequoia open?", "time", "The doors open at dawn."),
+            ("What time does Sequoia open?", "time", "Visitors enter at 08:00."),
             ("What is the conversion rate for Sequoia?", "rate", "It reached 8%."),
             ("How long has Sequoia been open?", "duration", "Visitors welcome since 2016."),
             ("How many teams entered Sequoia?", "quantity", "Just three."),
             ("How many times can I book Sequoia?", "frequency", "You get 3 bookings."),
             ("What is the email address for Sequoia?", "email", "Write to office@example.invalid."),
             ("What is the phone number for Sequoia?", "phone", "Call +1 202 555 0100."),
+            ("Which camera model does Sequoia use?", "model", "We film with an S-350."),
+            ("What is the router model for Sequoia?", "model", "We picked the Nimbus."),
         ):
             with self.subTest(query=query):
                 self.page("hall", "Sequoia", "Hosts an exhibition upstairs.")
@@ -102,6 +141,12 @@ class RecallAbstentionTests(GitVaultTestCase):
         result = self.recall("What is the entrance fee for Driftwood Trail?")
         self.assertTrue(result["recommended_context"])
         self.assertNotIn("abstention", result["retrieval_selection"])
+
+    def test_protect_other_question_types_and_non_literal_times(self):
+        self.page("stage", "Granite Club", "The concert begins after the dinner service.")
+        self.assertTrue(self.recall("What time is the Granite Club concert?")["recommended_context"])
+        self.page("stage", "Granite Club", "We model our itinerary on a local camp.")
+        self.assertTrue(self.recall("What should we model our Granite Club itinerary on?")["recommended_context"])
 
     def test_keep_semantic_candidates_and_suppress_only_within_the_budget(self):
         self.page("bay", "Lantern Bay", "All passengers ride as our guests.")
