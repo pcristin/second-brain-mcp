@@ -117,6 +117,40 @@ class FullContextTests(fixtures.ProjectStateTests):
         self.assertFalse(self.client.calls)
         self.assertIn('full_context_request_too_large',self.view()['verification']['diagnostics']['claims'][0]['warnings'])
 
+    def assert_long_context_coverage(self):
+        note = 'Routine observation. ' * 3500 + 'Last observation.'
+        self.write(self.paths[-1], note)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain()
+        self.assertTrue(self.view()['current_decisions'])
+        self.assertEqual(len(self.client.calls), 1)
+        sent = self.client.calls[0][0]['sources']
+        self.assertEqual([source['path'] for source in sent], self.paths)
+        self.assertEqual(sent[-1]['text'], note)
+
+    def test_one_long_source_uses_whole_project_request_budget(self):
+        self.assert_long_context_coverage()
+
+    def test_encoded_overflow_keeps_full_context_blocked_without_fallback(self):
+        self.write(self.paths[-1], '"' * (MAX_BYTES // 2))
+        result = self.view()
+        self.drain()
+        self.assertFalse(result['current_decisions'])
+        self.assertFalse(self.client.calls)
+        self.assertIn('full_context_request_too_large',
+                      result['verification']['diagnostics']['claims'][0]['warnings'])
+
+    def test_few_sources_can_still_need_long_context(self):
+        self.paths = self.paths[:2]
+        self.assert_long_context_coverage()
+
+    def test_source_count_limit_is_reported_without_planning_a_partial_request(self):
+        self.paths += [f'wiki/extra-{i}.md' for i in range(MAX_DOCUMENTS)]
+        result = self.view()
+        self.assertEqual(result['verification']['progress']['state'], 'blocked')
+        self.assertIn('full_context_source_limit', result['verification']['warnings'])
+        self.assertFalse(self.client.calls)
+
     def test_provider_context_rejection_withholds_and_backs_off(self):
         self.client.fail=TypeSafeError('invalid_response',detail='http_status_413')
         self.view();self.drain();self.drain()
@@ -165,6 +199,9 @@ class FullContextTests(fixtures.ProjectStateTests):
 for _name in list(dir(fixtures.ProjectStateTests)):
     if _name.startswith('test_') and _name not in FullContextTests.__dict__:
         if _name not in {'test_sensitive_counterevidence_blocks_without_sending_it',
+                         'test_change_after_worker_snapshot_prevents_dispatch',
+                         'test_long_citation_and_context_are_hash_bound_through_the_worker',
+                         'test_sensitive_tail_blocks_every_project_batch',
                          'test_changed_citation_hash_is_never_exposed_as_verified',
                          'test_late_counterevidence_rejects_claim_after_earlier_support',
                          'test_source_edit_and_membership_addition_invalidate_cached_truth',

@@ -36,6 +36,28 @@ can send selected queries and eligible content to that provider. Review the
 data boundary before enabling semantic retrieval, triage or external evaluation.
 The release checks use fixtures and temporary vaults.
 
+### Project briefing verification
+
+With read verification enabled, a briefing can now send an eligible note
+larger than 12,000 bytes to the configured verifier. It checks the complete
+note, including any correction at the end. The ordinary `verify_answer`
+limit stays at 12,000 bytes per source.
+
+One synchronous check fits up to eight sources and 48,000 bytes of
+canonical JSON, including the questions. If the evidence needs more room,
+the briefing queues work for the project worker. The batched strategy
+repeats the cited evidence in each request and checks all remaining sources
+before accepting a claim. With `jev-1.14.0` and
+`SECOND_BRAIN_JEV_PROJECT_FULL_CONTEXT=1`, the worker checks each claim
+against the whole project in one request. That request must fit within
+512 sources and 1,100,000 canonical JSON bytes. Provider limits still apply.
+
+Check `verification.progress` for pending or blocked work and
+`verification.diagnostics.claims` for the reason. Oversized, excluded or
+changed evidence keeps the claim out of current decisions and next actions.
+After correcting a source, request a fresh briefing. The worker checks
+the source hashes again before dispatch.
+
 ## Read a wiki citation offline
 
 The vault owner can use Python 3.12 on a POSIX system to check a decision

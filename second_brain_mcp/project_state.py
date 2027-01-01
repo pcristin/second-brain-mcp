@@ -5,14 +5,14 @@ from .project_catalog import canonical_json, sha256
 from .project_state_store import ProjectStateStore, PREFIX
 from .project_state_time import current_window
 from .project_state_plan import plan_batches
-from .project_full_context import strategy, plan as full_plan, STRATEGY
+from .project_full_context import strategy, plan as full_plan, project_snapshot, STRATEGY
 from .project_state_reuse import reuse_identity
 from .temporal_selection import normalize_temporal_timestamp, parse_temporal_timestamp
-from .read_verification import (snapshot, empty_response, MAX_SOURCES, POLICY as READ_POLICY)
+from .read_verification import empty_response, MAX_SOURCES, POLICY as READ_POLICY
 from .verification_inspection import project_diagnostics
 from .project_state_failures import MAX_ATTEMPTS
 
-POLICY = 'project-state-v4:' + READ_POLICY
+POLICY = 'project-state-v5:' + READ_POLICY
 
 
 def claim_outcomes(record):
@@ -80,14 +80,15 @@ def indexed_verification(vault, *, query, as_of, claims, paths, project='', limi
     context = VerificationContext.from_source(vault)
     scope_as_of = normalize_temporal_timestamp(as_of, field='as_of') if as_of else ''
     as_of = normalize_temporal_timestamp(evaluation_as_of or as_of or datetime.now(timezone.utc).isoformat(), field='as_of')
-    generation, documents, warnings = snapshot(context, paths)
+    selected_strategy = strategy(context.config)
+    generation, documents, warnings = project_snapshot(context, paths, selected_strategy)
     hashes = {doc['path']: doc['sha256'] for doc in documents}
     reason = ''
     if expected_generation is not None and generation != expected_generation:
         reason = 'briefing_source_changed'
-    elif len(hashes) != len(paths):
-        reason = 'project_evidence_unavailable:' + ','.join(warnings)
-    selected_strategy = strategy(context.config)
+    elif warnings or len(hashes) != len(paths):
+        reason = (warnings[0] if warnings and warnings[0].startswith('full_context_')
+                  else 'project_evidence_unavailable:' + ','.join(warnings))
     planner = full_plan if selected_strategy == STRATEGY else plan_batches
     tasks, claim_errors = planner(documents, claims, query, as_of, context.config.model) if not reason else ([], {})
     window, recheck_at = ([], None) if scope_as_of else current_window(documents, parse_temporal_timestamp(as_of, field='as_of'))
@@ -101,7 +102,7 @@ def indexed_verification(vault, *, query, as_of, claims, paths, project='', limi
               'reuse_identity': reuse_identity(POLICY, scope, context.config),
               'recheck_at': recheck_at, 'fingerprint': fingerprint, 'claims': claims, 'paths': paths,
               'hashes': hashes, 'tasks': tasks, 'claim_errors': claim_errors, 'model': context.config.model,
-              'status': 'blocked' if reason else 'pending', 'reason': reason}
+              'status': 'pending' if tasks else 'blocked', 'reason': reason}
     try:
         record = ProjectStateStore(context.root).remember(key, record, documents=documents)
     except (OSError, ValueError, sqlite3.Error):

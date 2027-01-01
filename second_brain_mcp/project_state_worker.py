@@ -5,7 +5,8 @@ from .project_state_reuse import reuse_identity
 from .project_state_store import ProjectStateStore
 from .project_briefing import briefing_document_paths
 from .project_catalog import load_project_catalog
-from .read_verification import enabled, snapshot, verify, MAX_SOURCES
+from .project_full_context import project_snapshot, verify as verify_full, STRATEGY
+from .read_verification import enabled, verify, MAX_SOURCES
 from .project_state_failures import failure_record, select_task, terminal_claims
 
 
@@ -53,8 +54,8 @@ def advance(vault, *, max_batches=4):
                 _invalidate(vault, store, key, record, 'project_membership_changed', refreshed,
                             can_refresh=not truncated and not warnings and len(members) > MAX_SOURCES)
                 continue
-        _, documents, _ = snapshot(context, record['paths'])
-        if {d['path']: d['sha256'] for d in documents} != record['hashes']:
+        generation, documents, warnings = project_snapshot(context, record['paths'], record.get('strategy'))
+        if warnings or {d['path']: d['sha256'] for d in documents} != record['hashes']:
             _invalidate(vault, store, key, record, 'project_sources_changed', refreshed,
                         can_refresh=len(record['paths']) > MAX_SOURCES)
             continue
@@ -70,10 +71,11 @@ def advance(vault, *, max_batches=4):
         if task is None:
             store.finish(key, record, idle)
             continue
-        from .project_full_context import verify as verify_full, STRATEGY
-        verifier = verify_full if record.get('strategy') == STRATEGY else verify
-        result = verifier(context, query=record['query'], as_of=record['as_of'],
-                        evidence_paths=task['paths'], claims=[record['claims'][task['claim']]])
+        request = dict(query=record['query'], as_of=record['as_of'],
+                       expected_evidence=(generation, {p: record['hashes'][p] for p in task['paths']}),
+                       evidence_paths=task['paths'], claims=[record['claims'][task['claim']]])
+        result = (verify_full(context, **request) if record.get('strategy') == STRATEGY
+                  else verify(context, **request, project_batch=True))
         processed += 1
         checked = (result['coverage']['complete'] and len(result['claims']) == 1
                    and result['claims'][0]['judgment'] != 'unchecked'

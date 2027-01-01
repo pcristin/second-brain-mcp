@@ -118,13 +118,86 @@ class ProjectStateTests(GitVaultTestCase):
         self.assertEqual(self.view()['current_decisions'], [])
         self.assertEqual(self.client.calls, [])
 
+    def test_long_citation_and_context_are_hash_bound_through_the_worker(self):
+        self.write(self.paths[0], 'Field notes. ' * 1000 + 'Atlas was deployed successfully.')
+        tail = '観測記録 ' * 1000 + 'Deployment confirmed.'
+        self.write(self.paths[-1], tail)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain()
+        final = self.view()
+        self.assertTrue(final['current_decisions'])
+        self.assertTrue(final['verification']['coverage']['complete'])
+        sent = {d['path']: d for state, _ in self.client.calls for d in state['sources']}
+        self.assertEqual(set(sent), set(self.paths))
+        self.assertEqual(sent[self.paths[-1]]['text'], tail)
+        for path in (self.paths[0], self.paths[-1]):
+            self.assertEqual(sent[path]['sha256'], self.hash(path))
+        self.write(self.paths[-1], tail + ' Correction.')
+        self.assertFalse(self.view()['current_decisions'])
+
+    def test_long_note_in_small_briefing_does_not_expand_explicit_answer_limit(self):
+        self.paths = self.paths[:2]
+        self.write(self.paths[0], 'x' * 12001)
+        explicit = self.vault.verify_answer(query='State of Atlas', evidence_paths=self.paths[:1])
+        self.assertIn('source_too_large', explicit['warnings'])
+        self.assertFalse(self.client.calls)
+        self.assertTrue(self.view()['current_decisions'])
+        self.assertEqual(self.client.calls[0][0]['sources'][0]['text'], 'x' * 12001)
+
+    def test_sensitive_tail_blocks_every_project_batch(self):
+        self.write(self.paths[-1], 'ordinary text ' * 1000 + '\npassword=example123\n')
+        result = self.view()
+        self.drain()
+        self.assertFalse(result['current_decisions'])
+        self.assertIn('project_evidence_unavailable:source_excluded', result['verification']['warnings'])
+        self.assertFalse(self.client.calls)
+
+    def test_long_context_must_fit_alongside_citation_and_questions(self):
+        self.write(self.paths[-1], 'x' * 47000)
+        result = self.view()
+        self.drain()
+        self.assertFalse(result['current_decisions'])
+        progress = result['verification']['progress']
+        self.assertEqual(progress['state'], 'blocked')
+        self.assertEqual(progress['claims'][0]['reason'], 'counterevidence_request_too_large')
+        self.assertFalse(self.client.calls)
+
+    def test_short_project_can_require_multiple_complete_batches(self):
+        self.paths = self.paths[:3]
+        for path in self.paths[1:]:
+            self.write(path, 'observation ' * 2000)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain(1)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain()
+        self.assertTrue(self.view()['current_decisions'])
+        self.assertEqual(len(self.client.calls), 2)
+        for state, _ in self.client.calls:
+            self.assertEqual(state['sources'][0]['path'], self.paths[0])
+
+    def test_change_after_worker_snapshot_prevents_dispatch(self):
+        from second_brain_mcp import project_state_worker as worker
+        self.write(self.paths[0], 'observation ' * 1100)
+        self.view()
+        original = worker.project_snapshot
+
+        def edit_after_read(*args):
+            snapshot = original(*args)
+            self.write(self.paths[0], 'observation ' * 1100 + 'Correction.')
+            return snapshot
+
+        with patch.object(worker, 'project_snapshot', edit_after_read):
+            self.drain(1)
+        self.assertFalse(self.client.calls)
+        self.assertFalse(self.view()['current_decisions'])
+
     def test_changed_citation_hash_is_never_exposed_as_verified(self):
         data = self.data(); data['citations'][0]['content_sha256'] = '0' * 64
         self.view(copy.deepcopy(data)); self.drain()
         self.assertEqual(self.view(copy.deepcopy(data))['current_decisions'], [])
 
     def test_late_counterevidence_rejects_claim_after_earlier_support(self):
-        self.write(self.paths[-1], 'Atlas has stopped; this contradicts deployment.')
+        self.write(self.paths[-1], 'History. ' * 1500 + 'Atlas has stopped; this contradicts deployment.')
         original = self.client.evaluate
         def evaluate(state, questions):
             result = original(state, questions)
