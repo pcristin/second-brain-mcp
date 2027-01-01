@@ -39,6 +39,20 @@ def _directory(path, *, search_only=False):
         os.close(fd)
 
 
+def checked_local_path(path):
+    """Normalize parent components only after checking the path they cancel."""
+    path = Path(path).absolute()
+    result = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part == "..":
+            # Lexically removing link/.. can silently redirect a local command.
+            with _directory(result, search_only=True):
+                result = result.parent
+        else:
+            result /= part
+    return result
+
+
 @contextmanager
 def _regular_file(directory_fd, name):
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)

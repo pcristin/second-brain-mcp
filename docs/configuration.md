@@ -481,6 +481,10 @@ resuming work. These retained directories are outside archive rotation.
 
 ## Project mappings and data migrations
 
+For notes outside a vault, start with the
+[read-only Markdown folder preview](markdown-preview.md). The storage
+migration below changes an existing Git vault.
+
 Keep project mappings in a private JSON file outside the application. For example,
 this mapping groups notes with an explicit project name in their title or scope.
 
