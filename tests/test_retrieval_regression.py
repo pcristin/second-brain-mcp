@@ -46,7 +46,12 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(report["negative_questions"], 1)
         self.assertEqual(report["negative_hits"], 1)
         self.assertEqual(report["observed"], self.reference)
-        self.assertFalse(self.check(negative_hits=[])["passed"])
+        self.assertEqual(report["diagnostics"], [])
+        regression = self.check(negative_hits=[])
+        self.assertFalse(regression["passed"])
+        self.assertEqual(regression["diagnostics"], [
+            {"id": "unknown", "ranks": [A], "evidence_ranks": None},
+        ])
         self.rows[0] = row("unknown", [], [])
         self.assertTrue(self.check()["passed"])
 
@@ -56,6 +61,9 @@ class RegressionTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["lost_pages"], [])
         self.assertEqual(result["lost_excerpts"], [["garden", A]])
+        self.assertEqual(result["diagnostics"], [
+            {"id": "garden", "ranks": [A, B], "evidence_ranks": [2]},
+        ])
         self.assertEqual(result["complete_pages"], 1)
         self.assertEqual(result["complete_excerpts"], 0)
         self.assertTrue(self.check(missing_excerpts_on_hits=[["garden", A]])["passed"])
@@ -69,6 +77,9 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(result["complete_excerpts"], 1)
         self.assertEqual(result["lost_pages"], [["garden", B]])
         self.assertEqual(result["lost_excerpts"], [["garden", B]])
+        self.assertEqual(result["diagnostics"], [
+            {"id": "garden", "ranks": [A], "evidence_ranks": [1]},
+        ])
         self.assertFalse(result["passed"])
         self.assertTrue(self.check(missing_pages=[["garden", B], ["lamp", C]])["passed"])
         self.rows[0] = row("garden", [A, B], [(B, "Blue triangles")])

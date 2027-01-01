@@ -86,8 +86,9 @@ def assess(rows, digests, baseline):
     lost_pages = absent - page_gaps
     lost_quotes = missing_quotes - page_gaps - quote_gaps
     answerable = len(rows) - len(negatives)
+    affected = {name for name, _ in lost_pages | lost_quotes} | (hits - previous_hits)
     return {
-        "passed": not (lost_pages or lost_quotes or hits - previous_hits),
+        "passed": not affected,
         "answerable": answerable,
         "complete_pages": answerable - len({name for name, _ in absent}),
         "complete_excerpts": answerable - len({name for name, _ in missing_quotes}),
@@ -97,6 +98,10 @@ def assess(rows, digests, baseline):
         "negative_questions": len(negatives), "negative_hits": len(hits),
         "lost_pages": pairs_json(lost_pages), "lost_excerpts": pairs_json(lost_quotes),
         "new_negative_hits": sorted(hits - previous_hits),
+        "diagnostics": [
+            {key: row[key] for key in ("id", "ranks", "evidence_ranks")}
+            for row in sorted(rows, key=lambda r: r["id"]) if row["id"] in affected
+        ],
         "observed": {
             **workload, "missing_pages": pairs_json(absent),
             "missing_excerpts_on_hits": pairs_json(unquoted), "negative_hits": sorted(hits),

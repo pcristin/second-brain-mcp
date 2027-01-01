@@ -1,5 +1,5 @@
 {
-  "policy_version": "2026-12-18.1",
+  "policy_version": "2027-01-01.1",
   "metrics_schema_version": "1",
   "rolling_window_size": 1000,
   "runtime_contracts": {

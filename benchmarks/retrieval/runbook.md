@@ -47,10 +47,14 @@ within the 400 characters returned per page. Read the fields separately.
 
 | Field | How to investigate |
 | --- | --- |
-| `lost_pages` | [Look up the question ID](#inspect-a-markdown-miss) and compare the listed path with the top five. One missing source matters even on a partially correct answer. |
-| `lost_excerpts` | Check the exact supporting words on that page against the returned excerpts. A missing page can also cost its quote. |
+| `lost_pages` | Find the question ID in `diagnostics`. Compare the missing path with the top five paths in `ranks`. |
+| `lost_excerpts` | If the path is in `ranks`, look for its position in `evidence_ranks`, starting at 1. An absent position means the supporting words did not fit or match. A missing page can also cost its quote. |
 | `new_negative_hits` | Check which previously unanswered question now returns a result. |
 | `error` | Fix a failed control, degraded request, adapter failure or input mismatch before comparing results. |
+
+The diagnostic rows contain only fixture IDs, ranked paths and positions
+where the expected quote matched. [Look up a question](#inspect-a-markdown-miss)
+to see its exact supporting words in the frozen judgments.
 
 ### Review a baseline change
 
@@ -62,8 +66,29 @@ pages. At [the reference revision](https://github.com/pcristin/second-brain-mcp/
 Both measures covered 103 of 120 individual sources. All 20 negatives
 returned results. Those count separately as false positives.
 
-Rerun the check on the base and proposed revisions. Compare the
-`observed` object with the checked-in file. With jq installed, use
+Use the same committed check and baseline for both revisions. The
+reference predates the check. From a clean proposed checkout, use Bash
+to overlay just those two files onto a disposable export. This example
+reuses the proposed environment after checking both dependency files.
+
+```bash
+(
+  set -euo pipefail
+  base=cd7030960c22998bca95f7444febd5993dce04c6
+  check=$(git rev-parse HEAD)
+  mkdir "$work/base"
+  git archive "$base" | tar -x -C "$work/base"
+  git archive "$check" scripts/eval_retrieval_regression.py \
+    benchmarks/retrieval/development-baseline.json | tar -x -C "$work/base"
+  cmp pyproject.toml "$work/base/pyproject.toml"
+  cmp uv.lock "$work/base/uv.lock"
+  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json"
+)
+```
+
+For a later comparison set `base` to the desired parent commit. If the
+dependency files differ, use separate locked environments. Compare the
+`observed` objects in both results with the checked-in file. With jq installed, use
 `jq '.observed' "$work/retrieval.json" > "$work/proposed.json"` and
 `diff -u benchmarks/retrieval/development-baseline.json "$work/proposed.json"`.
 Inspect every changed pair. New gains cannot cancel a fresh loss on a
