@@ -108,7 +108,9 @@ class TypeSafeHttpClient:
         for question in questions.values():
             if not isinstance(question,dict) or question.get('type')!='choice' or not isinstance(question.get('criteria'),dict) or not 2<=len(question['criteria'])<=255:
                 raise TypeSafeError('invalid_response')
-        body=json.dumps({'state':state,'model':self.model,'questions':questions},ensure_ascii=False,allow_nan=False).encode()
+        body=json.dumps({'state':state,'model':self.model,'questions':questions},
+                        ensure_ascii=False, allow_nan=False,
+                        separators=(',', ':') if self.long_context else None).encode()
         headers={'Authorization':'Bearer '+self._api_key,'Content-Type':'application/json'}
         if self.long_context:headers['TypeSafe-Danger-Zone-Long-Context']='true'
         try:

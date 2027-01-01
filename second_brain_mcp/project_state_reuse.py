@@ -31,11 +31,12 @@ def _reusable(task, old, record, documents, now):
 
 def reuse_progress(old, record, documents, now):
     """Called under the store transaction; a replacement also revokes old leases."""
+    from .project_full_context import STRATEGY
     if (old is None or not record.get('reuse_identity')
             or old.get('reuse_identity') != record['reuse_identity']
             or old['expires'] <= now or record['reason']):
         return record
-    if record.get('strategy') == 'full-context-v1':
+    if record.get('strategy') == STRATEGY:
         # New context requires a new whole-project judgment. Preserve provider
         # backoff across source churn, but never mix old and new contexts.
         if old['attempts']:
