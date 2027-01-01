@@ -2,7 +2,7 @@
 from collections import defaultdict
 import re
 
-from .claim_extraction import extract_page_claims
+from .claim_extraction import RELATION_MAP
 from .project_briefing_content import (
     _NAVIGATION, _add_item, _candidate_claims, _claim_key, _frontmatter_lines,
 )
@@ -41,18 +41,32 @@ def _standalone(source, claim):
     return line, line, text
 
 
-def repeats_dispute(source, text, disputed):
-    """A second sentence on a line must not carry a disputed assertion back in."""
-    if not disputed or '.' not in text:
+def undisputed_decisions(decisions, sources, disputed):
+    """Check whole known statements at sentence starts, preserving dotted names."""
+    if not disputed:
+        return decisions
+    verbs = {relation: verb for verb, relation in RELATION_MAP.items()}
+    statements = defaultdict(list)
+    for scope, subject, relation, value in disputed:
+        verb = verbs.get(relation, relation.replace('_', ' '))
+        statement = f'{subject} {verb} {value}. '
+        statements[scope].append(statement)
+        if subject == 'user':
+            statements[scope].append('the ' + statement)
+    by_scope = {scope: tuple(items) for scope, items in statements.items()}
+
+    def repeats(row):
+        scope = sources[row[0]]['metadata'].get('scope') or 'global'
+        if scope not in by_scope:
+            return False
+        for line in row[2]['text'].splitlines():
+            text = claim_literal(line) + ' '
+            for start in re.finditer(r'(?:^|[.!?] )(?:[-*+] |\d+\. )?', text):
+                if text.startswith(by_scope[scope], start.end()):
+                    return True
         return False
-    # The general extractor allows periods inside names. Recheck each complete
-    # sentence separately for exclusion only, keeping the original quote intact.
-    for sentence in re.split(r'(?<=\.)\s+', text):
-        claims = extract_page_claims(source['path'], sentence,
-                                     metadata=source['metadata'], body=sentence)
-        if any(_claim_key(vars(claim)) in disputed for claim in claims):
-            return True
-    return False
+
+    return [row for row in decisions if not repeats(row)]
 
 
 def project_conflicts(selection, sources, as_of, citations, warnings):
@@ -71,7 +85,7 @@ def project_conflicts(selection, sources, as_of, citations, warnings):
     for candidate in selection['current']:
         path = candidate['path']
         source = sources.get(path)
-        if source is None or candidate.get('trust_zone') not in TRUSTED_SUPERSESSION_ZONES:
+        if source is None or str(candidate.get('trust_zone', '')).casefold() not in TRUSTED_SUPERSESSION_ZONES:
             continue
         for claim in _candidate_claims(candidate):
             key = _claim_key(claim)

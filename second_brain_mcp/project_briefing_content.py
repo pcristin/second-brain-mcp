@@ -7,6 +7,7 @@ import json
 import re
 from typing import Any
 
+from .claim_extraction import STRUCTURED_CLAIMS_RE
 from .temporal_selection import claim_literal, current_claim, parse_temporal_timestamp
 
 _CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[\s\]\s+\S")
@@ -81,7 +82,11 @@ def _claim_line_range(source: dict[str, Any], claim: dict[str, Any]) -> tuple[in
     if claim.get("extraction_activity") == "deterministic:structured_block":
         span = claim.get("source_span")
         return span[:2] if span else None
-    lines, body_offset = _frontmatter_lines(str(source["text"]))
+    # Prose extraction omits structured blocks. Ignore the same regions while
+    # locating its citation, preserving line numbers for the original bytes.
+    prose = STRUCTURED_CLAIMS_RE.sub(
+        lambda match: "\n" * (len(match[0].splitlines()) - 1), source["text"])
+    lines, body_offset = _frontmatter_lines(prose)
     subject = _normal_text(str(claim.get("subject", "")))
     value = _normal_text(str(claim.get("value", "")))
     body_lines = lines[body_offset:]
@@ -197,7 +202,7 @@ def _decision_claims(
         intact = _intact_array_line(source, admitted)
         shared_emitted = False
         for claim, span in admitted:
-            if intact == span[0]:
+            if claim.get("source_span") and intact == span[0]:
                 if shared_emitted:
                     continue
                 shared_emitted = True

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-from .briefing_conflicts import project_conflicts, repeats_dispute
+from .briefing_conflicts import project_conflicts, undisputed_decisions
 from .project_briefing_content import (
     _CHECKBOX,
     _add_item,
@@ -147,9 +147,7 @@ def build_project_briefing(
         decisions.extend(recorded_decision_candidates(
             selection['current'], sources, citations, as_of=request['as_of'], conflicted=conflict_keys,
         ))
-    if conflict_keys:
-        decisions = [row for row in decisions
-                     if not repeats_dispute(sources[row[0]], row[2]["text"], conflict_keys)]
+    decisions = undisputed_decisions(decisions, sources, conflict_keys)
     questions: list[tuple[str, int, dict[str, Any]]] = []
     actions: list[tuple[str, int, dict[str, Any]]] = []
     for candidate in selection["current"]:

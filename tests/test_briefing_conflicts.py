@@ -275,6 +275,33 @@ class BriefingConflictTests(unittest.TestCase):
             self.page('compound', gate + '\n\n' + line + '\n', extra=extra)
             self.assertEqual([i['text'] for i in self.read()['current_decisions']], [line])
 
+    def test_periods_within_a_disputed_name_survive_compound_line_checks(self):
+        for name in ('A.B.', 'A. B. Services', 'Garden v2.1'):
+            self.page('a', structured(claim('enabled', subject=name)))
+            self.page('b', structured(claim('disabled', subject=name)))
+            for opening in (f'{name} is enabled. Lamp is red.', f'Lamp is red. {name} is enabled.'):
+                with self.subTest(name=name, opening=opening):
+                    self.page('c', opening, extra='valid_from: 2026-06-01')
+                    for verify in (False, True):
+                        result = self.read(verify=verify)
+                        self.assertEqual(len(self.sides(result)), 2)
+                        self.assertEqual(result['current_decisions'], [])
+                        self.assertFalse(self.client.calls)
+            qualified = f'Other {name} is enabled. Lamp is red.'
+            self.page('c', qualified)
+            self.assertEqual([i['text'] for i in self.read()['current_decisions']], [qualified])
+
+    def test_prose_sharing_a_subject_and_value_keeps_its_own_citation(self):
+        records = [claim('amber', subject='Lamp', relation='uses'), claim('north', subject='Gate')]
+        prose = 'Lamp is amber.'
+        path = self.page('multi', structured(*records, indent=None) + '\n' + prose + '\n')
+        result = self.read()
+        self.assertEqual(len(result['current_decisions']), 2)
+        by_text = {item['text']: item for item in result['current_decisions']}
+        citation, = [c for c in result['citations'] if c['id'] in by_text[prose]['citation_ids']]
+        self.assertEqual(citation['excerpt'], prose + '\n')
+        self.assertEqual(citation['line_start'], len(path.read_text().splitlines()))
+
     def test_protected_goal_offers_checkboxes_without_promoting_claims_or_restricted_tasks(self):
         self.page('gate', structured(claim('enabled')))
         self.page('goal', '- [ ] Check the hinge.\n\n' + structured(claim('disabled')), page_type='goal')
