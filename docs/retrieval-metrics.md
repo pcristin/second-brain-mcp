@@ -18,11 +18,22 @@ into the report.
 
 After ranking and verification, `recall_context` looks for a passage that
 fits in the first 400 characters a short reader might use. It favors
-distinct query words close together in one sentence. Words in the title
-or in most of the recommendations carry less weight. A longer word form
-can help only when another clue matches exactly and there is no exact
-match for a more distinctive term. Ties favor the earliest passage.
-This heuristic can miss a paraphrase or a qualification farther away.
+distinct query words close together in one sentence. Exact details
+outweigh words shared by most results or repeated in the title. With
+another exact clue, a related word form such as “tickets” for “ticket”
+can break a tie. Only a small set of common count nouns matches by adding
+or removing a final “s”. Equal scores favor the earlier passage.
+
+If a shared name in the question matches the heading, a distinctive
+heading word can break a tie. It takes two such words together to outweigh
+a shared query word by itself. For example, a question in
+Spanish about Moss Inlet can bring the English rule about tickets into
+view on a page titled “Ferry tickets at Moss Inlet”. A closing reference
+to the title or a shared name alone is weak evidence. A lookup for the
+name itself still searches for that name. These rules can miss a
+paraphrase or a qualification farther away. See the
+[measured gains and losses](../benchmarks/retrieval/results/excerpts-2/README.md)
+on the shared synthetic notes.
 
 For a long snippet that was scored, `snippet_start` counts Unicode
 characters skipped in the original retrieved text, which may include

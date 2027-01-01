@@ -34,8 +34,9 @@ _QUESTION_WORDS = frozenset(
     "can could should would will have has had we us our ours you your yours me my mine "
     "he him his she her hers they them their theirs this that these those".split()
 )
-_SENTENCE_BREAK = re.compile(r"""[.!?]["'”’»›)\]}]*\s|[\r\n]""")
+_SENTENCE_BREAK = re.compile(r"""[.!?]["'”’»›)\]}]*\s|[。！？\r\n]""")
 _TOKENS = re.compile(r"(\w+)|" + _SENTENCE_BREAK.pattern)
+_CLOSING = """ \t\r\n.?!。！？…"'”’»)]}"""
 _WORD_START = re.compile(r"(?<!\S)\S")
 
 
@@ -55,54 +56,117 @@ def _passage_tokens(text, title):
         start = end
 
 
+# A final "s" alone cannot identify an English plural. Keep this reversible
+# expansion limited to familiar count nouns used in personal records.
+_REGULAR_NOUNS = frozenset(
+    "account agreement appointment archive booking checklist commitment contact deadline "
+    "decision document event file folder invoice license meeting message note payment permit "
+    "plan project receipt record reference reminder renewal reservation task ticket transfer update".split()
+)
+
+
+def _word_forms(terms):
+    """Map a surface form to one query word. Never expand numbers or identifiers."""
+    long_forms = defaultdict(list)
+    plurals = {}
+    for term in sorted(terms, key=lambda t: (-len(t), t)):
+        if not term.isalpha():
+            continue
+        if term in _REGULAR_NOUNS:
+            plurals[term + "s"] = term
+        if term.endswith("s") and term[:-1] in _REGULAR_NOUNS:
+            plurals[term[:-1]] = term
+        if len(term) > 6:
+            long_forms[term[:6]].append((_unaccented(term), term))
+
+    def lookup(token):
+        if token in plurals:
+            return plurals[token]
+        if token[:6] in long_forms and token.isalpha():
+            word = _unaccented(token)
+            for other, term in long_forms[token[:6]]:
+                # Do not reintroduce a rejected plural through prefix matching.
+                if word == other + "s" or other == word + "s":
+                    continue
+                if word.startswith(other) or other.startswith(word):
+                    return term
+        return None
+
+    return lookup
+
+
+def _scoring_range(text, title, details):
+    """Ignore only a complete title at the end of a longer query's evidence."""
+    end = text.rstrip(_CLOSING)
+    suffix = title.rstrip(_CLOSING)
+    start = len(end) - len(suffix)
+    if (details and suffix and start > 0 and end[start - 1].isspace()
+            and end[start:].casefold() == suffix.casefold()):
+        return text[:start], len(end)
+    return text, len(end)
+
+
 def _matching_span(text, terms, title, shared):
-    """Find the first passage with the most distinct clues in one sentence."""
+    """Prefer distinct exact details. Use word forms to break a tie."""
     in_title = set(search_terms(title))
     background = shared | in_title
-    # Reserve space on both sides for conditions and values. Match whole
-    # words in the original string so Unicode case changes cannot move offsets.
+    details = terms - background
+    variant = _word_forms(details)
+    # A shared name can identify a page without locating its answer. When
+    # that name is in the heading, its other words can locate the topic
+    # even if the question uses a different language.
+    topics = set()
+    if details and terms & shared & in_title:
+        topics = {w for w in in_title - terms - shared - _QUESTION_WORDS if len(w) >= 4}
+    anchored = bool(terms & in_title)
+    text, end = _scoring_range(text, title, details)
     active = deque()
-    words = Counter()
-    best = (0, 0)
+    exact, forms, heading = Counter(), Counter(), Counter()
+    best = (0, 0, 0, 0, 0, 0)
     first = last = 0
-    # For a weak match, require one complete alphabetic word to be a
-    # prefix of the other (e.g. receipt/receipts or Parkplatz/Parkplätze).
-    variants = defaultdict(list)
-    for term in terms - background:
-        if len(term) > 6 and term.isalpha():
-            variants[term[:6]].append(_unaccented(term))
-    fallback = None
     for match in _passage_tokens(text, title):
         if match[1] is None:
             active.clear()
-            words.clear()
+            exact.clear()
+            forms.clear()
+            heading.clear()
             continue
-        term = match[0].lower()
-        if term not in terms:
-            if fallback is None and term[:6] in variants and term.isalpha():
-                word = _unaccented(term)
-                if any(word.startswith(t) or t.startswith(word) for t in variants[term[:6]]):
-                    fallback = match.span()
+        word = match[0].lower()
+        if word in terms:
+            group, term = exact, word
+            anchored = True
+        elif form := variant(word):
+            group, term = forms, form
+        elif word in topics:
+            group, term = heading, word
+        else:
             continue
+        # Save the original Unicode offsets, with room on both sides for context.
         while active and match.end() - active[0][0] > _FOCUS // 2:
-            _, old = active.popleft()
-            words[old] -= 1
-            if not words[old]:
-                del words[old]
-        active.append((match.start(), term))
-        words[term] += 1
-        # Names shared by most results and words in the visible title are
-        # less helpful than terms that distinguish what was asked about.
-        score = (len(words.keys() - background), len(words))
+            _, counter, old = active.popleft()
+            counter[old] -= 1
+            if not counter[old]:
+                del counter[old]
+        active.append((match.start(), group, term))
+        group[term] += 1
+        distinct = len(exact.keys() - background)
+        related = len(forms.keys() - exact.keys())
+        specific = len(exact.keys() - shared) if details else 0
+        topical = 0 if specific or related else len(heading)
+        # A lone heading word can break a tie. Moving past a literal
+        # shared clue requires two different words from the heading.
+        score = (distinct, related, specific, topical >= 2, len(exact), topical)
         if score > best:
             best = score
             first, last = active[0][0], match.end()
-            if best[1] == len(terms):
+            if len(exact) == len(terms):
                 break
-    # A variant needs a second, exact clue and cannot replace an exact detail.
-    if not best[0] and fallback and (best[1] or terms & in_title):
-        return fallback
-    return first, last
+    # A shared proper name at the very end is a weak location hint.
+    if (details and not any(best[:4]) and last == end and
+            all(w.istitle() and w.lower() in shared for w in text[first:last].split())):
+        return 0, 0
+    # No word form or page heading alone establishes a query match.
+    return (first, last) if anchored else (0, 0)
 
 
 def _preview_start(text, terms, title, shared):
@@ -146,9 +210,10 @@ def focus_recommendations(result):
         return
     counts = Counter()
     if len(hits) > 1:
+        clues = terms.union(*(search_terms(hit.get('title') or '') for hit in hits))
         for item in hits:
             text = f"{item.get('title', '')}\n{item.get('snippet', '')}"
-            counts.update(terms.intersection(re.findall(r"\w+", text.lower())))
+            counts.update(clues.intersection(re.findall(r"\w+", text.lower())))
     shared = {word for word, count in counts.items() if count * 2 > len(hits)}
     result["recommended_context"] = [_focused(item, terms, shared) for item in hits]
 
