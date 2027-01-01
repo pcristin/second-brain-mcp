@@ -231,6 +231,9 @@ and QMD on shared Markdown, then checks session retrieval on LongMemEval-S.
 The [excerpt selection rerun](benchmarks/retrieval/results/excerpts-1/README.md)
 shows how a different starting point recovered the missing evidence on
 31 questions and lost it on two, with the same page rankings.
+The [abstention comparison](benchmarks/retrieval/results/abstention-1/README.md)
+checks what happens when a question names a familiar project and asks
+for a detail its notes never mention.
 The [runbook](benchmarks/retrieval/runbook.md) includes a quick check you
 can run without peer libraries or a live vault.
 

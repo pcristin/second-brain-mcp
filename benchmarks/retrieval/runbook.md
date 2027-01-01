@@ -64,7 +64,10 @@ lacks its quote. `missing_excerpts_on_hits` lists only gaps on retrieved
 pages. At [the reference revision](https://github.com/pcristin/second-brain-mcp/commit/cd7030960c22998bca95f7444febd5993dce04c6)
 83 of 100 answerable questions had every page and 83 had every quote.
 Both measures covered 103 of 120 individual sources. All 20 negatives
-returned results. Those count separately as false positives.
+returned results. The [abstention comparison](results/abstention-1/README.md)
+kept every previously retrieved development page and quote. Five negatives
+stopped returning results, leaving 15 known false positives. CI now
+protects each of those five abstentions independently.
 
 Use the same committed check and baseline for both revisions. The
 reference predates the check. From a clean proposed checkout, use Bash
@@ -82,10 +85,19 @@ reuses the proposed environment after checking both dependency files.
     benchmarks/retrieval/development-baseline.json | tar -x -C "$work/base"
   cmp pyproject.toml "$work/base/pyproject.toml"
   cmp uv.lock "$work/base/uv.lock"
-  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json"
+  rc=0
+  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json" || rc=$?
+  if (( rc != 0 )); then
+    # An older build can fail the stricter baseline. Require a complete run.
+    test "$rc" -eq 1
+    jq -e '.observed and (.error == null)' "$work/base.json" >/dev/null
+    jq '{lost_pages, lost_excerpts, new_negative_hits}' "$work/base.json"
+  fi
 )
 ```
 
+The reference above and v0.9.0 should each report exactly five
+`new_negative_hits` against the tighter baseline and no lost evidence.
 For a later comparison set `base` to the desired parent commit. If the
 dependency files differ, use separate locked environments. Compare the
 `observed` objects in both results with the checked-in file. With jq installed, use

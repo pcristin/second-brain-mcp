@@ -110,6 +110,7 @@ class PublicReleaseTests(unittest.TestCase):
             self.assertIn(self.sha, text)
             self.assertIn("v0.9.0", text)
         self.assertIn("Check both sources.", notes)
+        self.assertIn(f"/blob/{self.sha}/benchmarks/retrieval/README.md)", notes)
         self.assertNotIn("Earlier.", notes)
         self.assertNotIn("checks.json", notes)
         self.assertIn("approval", review.lower())

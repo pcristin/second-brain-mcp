@@ -117,7 +117,7 @@ def release_notes(root, revision, version):
         f"[Setup]({base}/README.md#quick-start) · "
         f"[Clients]({base}/docs/client-compatibility.md) · "
         f"[Upgrade and rollback]({base}/docs/upgrades.md) · "
-        f"[Retrieval results]({base}/benchmarks/retrieval/results/excerpts-2/README.md)\n"
+        f"[Retrieval results]({base}/benchmarks/retrieval/README.md)\n"
     )
 
 
