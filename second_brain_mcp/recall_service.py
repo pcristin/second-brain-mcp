@@ -99,6 +99,10 @@ def recall_context(
             degraded_reasons,
         )
 
+    # On a search failure keep the fallback candidates available for
+    # inspection. An incomplete lookup cannot justify abstaining.
+    if mode == "fast" and degraded_reasons:
+        local_signals = {**local_signals, "incomplete_lookup": True}
     ranking_started = time.monotonic()
     ranked_result = ports.rank_signals(request, local_signals, semantic_results)
     timings["ranking"] = _elapsed_ms(ranking_started)
