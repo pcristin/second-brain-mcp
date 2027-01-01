@@ -23,6 +23,80 @@ for a frozen configuration. Its 600 questions cover 100 other projects.
 Changing `--repeats` changes the number of passes, never the sample size.
 The optional `--style keywords` measures a different input strategy.
 
+## Check retrieval before a release
+
+CI runs one offline pass of the 120 natural development questions against
+1,000 synthetic pages. It uses Second Brain's fast search with the same
+index checks, restart, positive and negative controls, and scoring as the
+comparison. No provider, peer packages or live vault are needed. Keep the
+600 held-out questions for a separate comparison after tuning.
+
+From the repository root, sync the locked dependencies once. Then use
+Python 3.12 in that environment to reproduce the check offline.
+
+```sh
+uv sync --locked --no-install-project
+work=$(mktemp -d)
+.venv/bin/python scripts/eval_retrieval_regression.py > "$work/retrieval.json"
+cat "$work/retrieval.json"
+```
+
+The command exits 1 on a regression or incomplete run. A result can
+contain every expected page in the first five ranks and omit a quote
+within the 400 characters returned per page. Read the fields separately.
+
+| Field | How to investigate |
+| --- | --- |
+| `lost_pages` | Find the question ID in `diagnostics`. Compare the missing path with the top five paths in `ranks`. |
+| `lost_excerpts` | If the path is in `ranks`, look for its position in `evidence_ranks`, starting at 1. An absent position means the supporting words did not fit or match. A missing page can also cost its quote. |
+| `new_negative_hits` | Check which previously unanswered question now returns a result. |
+| `error` | Fix a failed control, degraded request, adapter failure or input mismatch before comparing results. |
+
+The diagnostic rows contain only fixture IDs, ranked paths and positions
+where the expected quote matched. [Look up a question](#inspect-a-markdown-miss)
+to see its exact supporting words in the frozen judgments.
+
+### Review a baseline change
+
+The [development baseline](development-baseline.json) records the input
+digests, budget and exceptions by question and path. An absent page also
+lacks its quote. `missing_excerpts_on_hits` lists only gaps on retrieved
+pages. At [the reference revision](https://github.com/pcristin/second-brain-mcp/commit/cd7030960c22998bca95f7444febd5993dce04c6)
+83 of 100 answerable questions had every page and 83 had every quote.
+Both measures covered 103 of 120 individual sources. All 20 negatives
+returned results. Those count separately as false positives.
+
+Use the same committed check and baseline for both revisions. The
+reference predates the check. From a clean proposed checkout, use Bash
+to overlay just those two files onto a disposable export. This example
+reuses the proposed environment after checking both dependency files.
+
+```bash
+(
+  set -euo pipefail
+  base=cd7030960c22998bca95f7444febd5993dce04c6
+  check=$(git rev-parse HEAD)
+  mkdir "$work/base"
+  git archive "$base" | tar -x -C "$work/base"
+  git archive "$check" scripts/eval_retrieval_regression.py \
+    benchmarks/retrieval/development-baseline.json | tar -x -C "$work/base"
+  cmp pyproject.toml "$work/base/pyproject.toml"
+  cmp uv.lock "$work/base/uv.lock"
+  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json"
+)
+```
+
+For a later comparison set `base` to the desired parent commit. If the
+dependency files differ, use separate locked environments. Compare the
+`observed` objects in both results with the checked-in file. With jq installed, use
+`jq '.observed' "$work/retrieval.json" > "$work/proposed.json"` and
+`diff -u benchmarks/retrieval/development-baseline.json "$work/proposed.json"`.
+Inspect every changed pair. New gains cannot cancel a fresh loss on a
+different question or page. After confirming a repeatable improvement,
+remove the corresponding exception in a reviewed PR. Explain any
+intentional loss and include both sets of counts. A new corpus or
+budget requires a new comparison. The check never writes the baseline.
+
 ## Install the two peers separately
 
 The tested platform is Linux x86_64 with Python 3.12 and Node 24. Dependency

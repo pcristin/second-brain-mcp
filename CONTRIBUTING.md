@@ -138,9 +138,12 @@ decision across all runs.
 When changing search or snippets, use the
 [retrieval runbook](benchmarks/retrieval/runbook.md) to check the current
 branch and inspect any lost sources or supporting passages. Use the
-development split while tuning. The optional peer libraries install
-outside the application environment. CI tests the scoring and report
-code without installing them.
+development split while tuning. CI runs the [offline development check](benchmarks/retrieval/runbook.md#check-retrieval-before-a-release)
+on every release candidate. Rerun it with
+`uv run --locked python scripts/eval_retrieval_regression.py`. Each
+failure identifies a lost source or supporting quote, a new result on an
+unanswerable question, or a problem with the run. The optional peer
+libraries install separately and are unnecessary for this check.
 
 ### Measure worker CPU and server memory
 

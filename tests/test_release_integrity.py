@@ -255,6 +255,7 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 "capture",
                 "attributed_capture",
                 "recall",
+                "retrieval_regression",
                 "mixed_recall",
                 "russian_reminders",
                 "postwrite_rerank",
@@ -273,6 +274,10 @@ class ReleaseIntegrityTests(unittest.TestCase):
         self.assertIn(
             "eval_semantic.py --mode fixture",
             " ".join(commands),
+        )
+        self.assertEqual(
+            commands[names.index("retrieval_regression")],
+            "{python} scripts/eval_retrieval_regression.py",
         )
         self.assertIn(
             "eval_slo_policy.py",

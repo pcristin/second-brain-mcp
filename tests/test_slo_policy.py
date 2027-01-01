@@ -252,7 +252,7 @@ class SloPolicyTests(unittest.TestCase):
         result = evaluate(root, latency_evaluator=fake_latency)
 
         self.assertTrue(result["passed"])
-        self.assertEqual(result["policy_version"], "2026-12-18.1")
+        self.assertEqual(result["policy_version"], "2027-01-01.1")
         self.assertEqual([call[1]["mode"] for call in calls], ["fast", "balanced"])
         self.assertEqual(calls[0][1]["iterations"], 10)
         self.assertEqual(calls[1][1]["iterations"], 3)
