@@ -41,10 +41,10 @@ The inputs, page and quote exceptions, and reading budget are unchanged.
 
 | Input | Median ms before → after | p95 ms before → after |
 | --- | ---: | ---: |
-| v1 smoke | 23.0 → 22.8 | 27.8 → 25.8 |
-| v2 development | 48.0 → 47.9 | 61.5 → 57.9 |
-| v2 full questions | 49.2 → 49.0 | 61.1 → 59.0 |
-| v2 keywords | 36.1 → 35.8 | 45.4 → 45.4 |
+| v1 smoke | 23.0 → 22.1 | 27.8 → 30.1 |
+| v2 development | 48.0 → 46.2 | 61.5 → 54.4 |
+| v2 full questions | 49.2 → 48.8 | 61.1 → 59.5 |
+| v2 keywords | 36.1 → 35.8 | 45.4 → 44.7 |
 
 All five passes agreed on paths and quote positions within each build.
 The v2 comparison paired 6,600 attempts, including 3,000 keyword
@@ -67,9 +67,11 @@ the handling of counts, dates, payments and product models](https://github.com/p
 using development questions and invented examples. That raised the
 counts to five and three. Review then found that an unrelated number
 could stand in for a phone number and that another restaurant's lunch
-price could look relevant. We tightened the rules and protected linked
-revisions that use a new name. The same five and three questions still
-gained an abstention.
+price could look relevant. The [next revision](https://github.com/pcristin/second-brain-mcp/commit/3616670aa4919571a4dac942524ca4f63634346f)
+tightened those rules but let a revision link stand in for an answer.
+The final check can use an earlier title to recognize a renamed project.
+It still requires a clue on a selected page. The same five development
+questions and three full questions gained an abstention after each fix.
 
 Each revision was fixed before its comparison. This is a known synthetic
 regression set. The smoke and development gains overstate what we saw
@@ -79,7 +81,7 @@ on the larger set.
 
 Follow the [runbook](../../runbook.md) in clean checkouts of
 [v0.9.0](https://github.com/pcristin/second-brain-mcp/commit/79aeac340b760164a0c6f624dad992579351eef9)
-and the [reviewed search](https://github.com/pcristin/second-brain-mcp/commit/3616670aa4919571a4dac942524ca4f63634346f).
+and the [reviewed search](https://github.com/pcristin/second-brain-mcp/commit/6e1c5dc4e354734bef8bd767c1b737d68d32a4ed).
 Use the same machine and locked dependencies. Run offline from each
 checkout, with output outside the repository. Second Brain uses fast
 mode without recent pages, semantic search or model calls.
