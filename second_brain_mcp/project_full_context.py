@@ -1,8 +1,7 @@
 """Whole-project claim checks; source coverage is not source applicability."""
 import os
 import sqlite3
-from .project_catalog import canonical_json, sha256
-from .project_wire_evidence import compact_state
+from .project_wire_evidence import compact_state, evidence_budget, measure
 from .read_verification import (POLICY, MAX_REQUEST_BYTES, questions_for, snapshot, unchanged, enabled,
     empty_response, validate_inputs, _evaluate, _decision, SOURCE_CONFIDENCE_FLOOR,
     SOURCE_PROBABILITY_FLOOR)
@@ -31,7 +30,7 @@ def project_snapshot(context, paths, selected_strategy):
     # Bound the local working set before packing shared metadata. The actual
     # request, including questions, still has to fit MAX_BYTES.
     generation, documents, warnings = snapshot(
-        context, paths, document_limit=MAX_BYTES, encoded_limit=2 * MAX_BYTES)
+        context, paths, document_limit=MAX_BYTES, admit=evidence_budget(MAX_BYTES))
     if warnings == ['request_too_large']:
         return generation, [], ['full_context_request_too_large']
     return generation, documents, warnings
@@ -53,15 +52,15 @@ def request(documents, claim, query, as_of, model):
     # display relevance is independent and is deliberately left unchecked.
     acceptance = questions_for([], [claim])
     questions = {k:acceptance[k] for k in ('claim_0','citation_0')}
-    encoded = canonical_json({'state':state, 'questions':questions, 'model':model}).encode()
-    if len(encoded) > MAX_BYTES // 2:
-        compact = compact_state(state, encoded)
-        packed = canonical_json({'state': compact, 'questions': questions, 'model': model}).encode()
-        if len(packed) < len(encoded):
-            state, encoded = compact, packed
-    if len(encoded) > MAX_BYTES:
+    size, digest = measure(state, questions, model)
+    if size > MAX_BYTES // 2:
+        compact = compact_state(state, digest)
+        packed_size, packed_digest = measure(compact, questions, model)
+        if packed_size < size:
+            state, size, digest = compact, packed_size, packed_digest
+    if size > MAX_BYTES:
         raise ValueError('full_context_request_too_large')
-    return state, questions, sha256(encoded)
+    return state, questions, digest
 
 
 def plan(documents, claims, query, as_of, model):

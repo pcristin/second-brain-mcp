@@ -59,8 +59,11 @@ against the whole project in one request. That request must fit within
 512 sources and 1,100,000 canonical JSON bytes. Provider limits still apply.
 
 Above 550,000 bytes, full-context verification tries a smaller representation.
-It sends each source path and complete body, stores repeated metadata once
-and represents a citation back to the same source with a self-reference.
+It sends each source path and complete body. Sources with the same
+combination of `privacy`, `review_required`, `trust_zone`, `retention`,
+`taxonomy_version` and `triage_category` share a single copy of those
+fields. Titles, dates, status, authorship and custom fields stay inline.
+A generated project link can refer back to its source by self-reference.
 The original file hashes and generated triage receipt IDs stay bound to
 the request through a single digest. Source screening and the worker's
 local checks use the originals. The provider can still reject a request

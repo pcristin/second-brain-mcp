@@ -51,7 +51,7 @@ def validate_inputs(query, evidence_paths, claims, as_of):
         except ValueError:raise ValueError('invalid_verification_date') from None
 
 
-def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES, encoded_limit=None):
+def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES, admit=None):
     context = VerificationContext.from_source(vault)
     documents=[];warnings=[]
     with context.read_snapshot() as generation:
@@ -71,12 +71,8 @@ def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES, encoded_limit=N
                 documents.append({'path':path,'sha256':sha256(raw),'metadata':metadata,'text':strip_frontmatter(text)})
                 if len(raw)>MAX_DOCUMENT_BYTES:
                     documents[-1]['long_note']=True
-                if encoded_limit is not None:
-                    # Bound accumulated evidence before building any requests.
-                    # The planner still counts the envelope and all questions.
-                    encoded_limit -= len(canonical_json(documents[-1]).encode())
-                    if encoded_limit < 0:
-                        return generation, [], ['request_too_large']
+                if admit is not None and not admit(documents[-1]):
+                    return generation, [], ['request_too_large']
             except (OSError,ValueError,UnicodeError):warnings.append('source_unavailable')
     return generation,documents,list(dict.fromkeys(warnings))
 

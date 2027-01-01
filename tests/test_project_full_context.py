@@ -144,8 +144,9 @@ class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTest
 
     def test_worker_rechecks_full_digests_after_compacting_large_evidence(self):
         from datetime import datetime, timezone
-        from second_brain_mcp.project_catalog import canonical_json
+        from second_brain_mcp.project_catalog import canonical_json, sha256
         from second_brain_mcp.project_full_context import project_snapshot, STRATEGY
+        from second_brain_mcp.read_verification import POLICY, questions_for
         from second_brain_mcp.triage_store import TriageStore
 
         # This fixture crosses the outbound cap before packing. Give the fake
@@ -165,10 +166,40 @@ class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTest
         result = self.view()
         self.assertTrue(result['current_decisions'])
         self.assertEqual(result['verification']['coverage']['examined_sources'], len(self.paths))
-        self.assertIn('unpacked_request_sha256', self.client.calls[0][0])
+        claim = {'text': 'Atlas was deployed successfully.', 'citation_paths': self.paths[:1]}
+        original = {
+            'state': {'policy_version': POLICY, 'query': 'State of Atlas', 'sources': docs,
+                      'claims': [claim], 'requested_as_of': result['verification']['verified_as_of']},
+            'questions': questions_for([], [claim]), 'model': self.vault.triage_config.model,
+        }
+        state = self.client.calls[0][0]
+        self.assertEqual(state['unpacked_request_sha256'], sha256(canonical_json(original).encode()))
+        self.assertEqual([(d['path'], d['text']) for d in state['sources']],
+                         [(d['path'], d['text']) for d in docs])
         self.assertEqual(result['verification']['sources'][0]['content_sha256'], self.hash(self.paths[0]))
         self.write(self.paths[-1], 'Late correction.')
         self.assertFalse(self.view()['current_decisions'])
+
+    def test_repeated_metadata_can_exceed_twice_the_cap_before_packing(self):
+        for path in self.paths:
+            self.write(path, '---\nprivacy: personal\ntaxonomy_version: ' + 'a' * 120000 +
+                       '\n---\nAtlas was deployed successfully.')
+        self.assertGreater(sum((self.root / p).stat().st_size for p in self.paths), 2 * MAX_BYTES)
+        self.view()
+        self.drain(1)
+        self.assertTrue(self.view()['current_decisions'])
+        state = self.client.calls[0][0]
+        self.assertEqual(len(state['sources']), len(self.paths))
+        self.assertEqual(len(state['shared_metadata']), 1)
+        self.assertEqual(state['shared_metadata'][0]['taxonomy_version'], 'a' * 120000)
+
+    def test_inline_metadata_still_counts_against_the_request_budget(self):
+        for path in self.paths:
+            self.write(path, '---\ncustom: ' + 'a' * 60000 + '\n---\nAtlas was deployed successfully.')
+        result = self.view()
+        self.drain()
+        self.assertFalse(self.client.calls)
+        self.assertIn('full_context_request_too_large', result['verification']['warnings'])
 
     def test_source_count_limit_is_reported_without_planning_a_partial_request(self):
         self.paths += [f'wiki/extra-{i}.md' for i in range(MAX_DOCUMENTS)]
