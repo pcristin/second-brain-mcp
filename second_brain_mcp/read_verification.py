@@ -204,6 +204,12 @@ def _evaluate(vault,store,state,questions,key,allow_provider,*,long_context=Fals
                 store.settle(request_id,None);raise
     except TypeSafeError as error:
         result=None;failure='provider_'+error.code
+        # A fixed code lets operators distinguish request rejection from
+        # model output validation without reading the provider's error body.
+        if (long_context and error.code == 'invalid_response'
+                and error.detail in ('http_status_400', 'http_status_402', 'http_status_404',
+                                     'http_status_413', 'http_status_422')):
+            failure = 'provider_' + error.detail
         # Only explicitly classified answer-validation errors are claim-local.
         # Transport/configuration failures and older unclassified cache entries
         # retain their original shared backoff.

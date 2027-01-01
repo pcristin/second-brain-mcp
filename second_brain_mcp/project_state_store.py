@@ -23,6 +23,7 @@ def _score(value):
 
 
 def _result_valid(result, task, record):
+    from .project_full_context import STRATEGY
     from .read_verification import (CONFIDENCE_FLOOR, PROBABILITY_FLOOR,
                                     SOURCE_CONFIDENCE_FLOOR, SOURCE_PROBABILITY_FLOOR, POLICY)
     if (not isinstance(result, dict) or result.get('status') not in {'verified', 'partial'}
@@ -39,7 +40,7 @@ def _result_valid(result, task, record):
     if not isinstance(sources, list) or len(sources) != len(task['paths']):
         return False
     by_path = {}
-    full_context = record.get('strategy') == 'full-context-v1'
+    full_context = record.get('strategy') == STRATEGY
     for source in sources:
         if not isinstance(source, dict) or not isinstance(source.get('path'), str):
             return False

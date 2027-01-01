@@ -2,6 +2,7 @@
 import os
 import sqlite3
 from .project_catalog import canonical_json, sha256
+from .project_wire_evidence import compact_state
 from .read_verification import (POLICY, MAX_REQUEST_BYTES, questions_for, snapshot, unchanged, enabled,
     empty_response, validate_inputs, _evaluate, _decision, SOURCE_CONFIDENCE_FLOOR,
     SOURCE_PROBABILITY_FLOOR)
@@ -12,7 +13,7 @@ from .verification_inspection import with_read_diagnostics
 
 MAX_DOCUMENTS = 512
 MAX_BYTES = 1_100_000
-STRATEGY = 'full-context-v1'
+STRATEGY = 'full-context-v2'
 
 
 def strategy(config):
@@ -27,8 +28,10 @@ def project_snapshot(context, paths, selected_strategy):
     if len(paths) > MAX_DOCUMENTS:
         with context.read_snapshot() as generation:
             return generation, [], ['full_context_source_limit']
+    # Bound the local working set before packing shared metadata. The actual
+    # request, including questions, still has to fit MAX_BYTES.
     generation, documents, warnings = snapshot(
-        context, paths, document_limit=MAX_BYTES, encoded_limit=MAX_BYTES)
+        context, paths, document_limit=MAX_BYTES, encoded_limit=2 * MAX_BYTES)
     if warnings == ['request_too_large']:
         return generation, [], ['full_context_request_too_large']
     return generation, documents, warnings
@@ -51,6 +54,11 @@ def request(documents, claim, query, as_of, model):
     acceptance = questions_for([], [claim])
     questions = {k:acceptance[k] for k in ('claim_0','citation_0')}
     encoded = canonical_json({'state':state, 'questions':questions, 'model':model}).encode()
+    if len(encoded) > MAX_BYTES // 2:
+        compact = compact_state(state, encoded)
+        packed = canonical_json({'state': compact, 'questions': questions, 'model': model}).encode()
+        if len(packed) < len(encoded):
+            state, encoded = compact, packed
     if len(encoded) > MAX_BYTES:
         raise ValueError('full_context_request_too_large')
     return state, questions, sha256(encoded)

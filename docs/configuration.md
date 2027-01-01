@@ -58,6 +58,16 @@ before accepting a claim. With `SECOND_BRAIN_TRIAGE_MODEL=jev-1.14.0` and
 against the whole project in one request. That request must fit within
 512 sources and 1,100,000 canonical JSON bytes. Provider limits still apply.
 
+Above 550,000 bytes, full-context verification tries a smaller representation.
+It sends each source path and complete body, stores repeated metadata once
+and represents a citation back to the same source with a self-reference.
+The original file hashes and generated triage receipt IDs stay bound to
+the request through a single digest. Source screening and the worker's
+local checks use the originals. The provider can still reject a request
+that fits the byte limit. [Jev's context limits](https://docs.typesafe.ai/models#context-length)
+apply to tokens. For example, `provider_http_status_413` means the
+provider rejected the request as too large. No response body is logged.
+
 To process one queued request manually, use the synced application
 environment and the service's private settings. This can incur a provider
 charge. If the settings are in a trusted file of `NAME=value` lines, set

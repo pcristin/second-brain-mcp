@@ -142,6 +142,34 @@ class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTest
         self.paths = self.paths[:2]
         self.assert_long_context_coverage()
 
+    def test_worker_rechecks_full_digests_after_compacting_large_evidence(self):
+        from datetime import datetime, timezone
+        from second_brain_mcp.project_catalog import canonical_json
+        from second_brain_mcp.project_full_context import project_snapshot, STRATEGY
+        from second_brain_mcp.triage_store import TriageStore
+
+        # This fixture crosses the outbound cap before packing. Give the fake
+        # verifier a matching local reservation budget in the disposable vault.
+        TriageStore(self.root).configure_budget(2_000_000, datetime.now(timezone.utc))
+        self.paths.extend(f'wiki/plot-{i}.md' for i in range(80))
+        for path in self.paths:
+            self.write(path, '---\nprivacy: personal\ntrust_zone: canonical\n'
+                       'retention: permanent\ntriage_category: project_context\n'
+                       'triage_decision_id: ' + 'a' * 64 + '\ntriage_operation_id: triage-' +
+                       'b' * 40 + '\n---\n' + 'Observed. ' * 1060 + 'Atlas was deployed successfully.')
+        _, docs, warnings = project_snapshot(self.vault.verification, self.paths, STRATEGY)
+        self.assertFalse(warnings)
+        self.assertGreater(len(canonical_json(docs).encode()), MAX_BYTES)
+        self.view()
+        self.drain(1)
+        result = self.view()
+        self.assertTrue(result['current_decisions'])
+        self.assertEqual(result['verification']['coverage']['examined_sources'], len(self.paths))
+        self.assertIn('unpacked_request_sha256', self.client.calls[0][0])
+        self.assertEqual(result['verification']['sources'][0]['content_sha256'], self.hash(self.paths[0]))
+        self.write(self.paths[-1], 'Late correction.')
+        self.assertFalse(self.view()['current_decisions'])
+
     def test_source_count_limit_is_reported_without_planning_a_partial_request(self):
         self.paths += [f'wiki/extra-{i}.md' for i in range(MAX_DOCUMENTS)]
         result = self.view()
@@ -154,6 +182,15 @@ class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTest
         self.view();self.drain();self.drain()
         self.assertFalse(self.view()['current_decisions'])
         self.assertEqual(len(self.client.calls),1)
+        self.assertIn('provider_http_status_413', self.view()['verification']['warnings'])
+
+    def test_unrecognized_http_detail_never_reaches_the_briefing(self):
+        self.client.fail = TypeSafeError('invalid_response', detail='http_status_413 untrusted-text')
+        self.view()
+        self.drain()
+        result = self.view()
+        self.assertIn('provider_invalid_response', result['verification']['warnings'])
+        self.assertNotIn('untrusted-text', json.dumps(result))
 
     def test_schema_and_restart_accept_unchecked_but_hash_bound_sources(self):
         import jsonschema
