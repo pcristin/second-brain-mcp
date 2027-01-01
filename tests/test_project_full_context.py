@@ -10,9 +10,7 @@ from second_brain_mcp.project_state_store import ProjectStateStore
 from second_brain_mcp.typesafe_client import TypeSafeHttpClient, TypeSafeError
 
 
-class FullContextTests(fixtures.ProjectStateTests):
-    # Reuse setup/helpers only; inherited bounded-strategy tests retain their
-    # original semantics in ProjectStateTests.
+class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTestCase):
     def setUp(self):
         super().setUp()
         env=patch.dict(os.environ, {'SECOND_BRAIN_JEV_PROJECT_FULL_CONTEXT':'1'})
@@ -193,17 +191,3 @@ class FullContextTests(fixtures.ProjectStateTests):
             TypeSafeHttpClient(api_key='test',model='jev-1.14.0',transport=transport,long_context=long).evaluate(state,questions)
         self.assertNotIn('TypeSafe-Danger-Zone-Long-Context',sent[0])
         self.assertEqual(sent[1]['TypeSafe-Danger-Zone-Long-Context'],'true')
-
-
-# Selected inherited checks also apply to a one-request strategy.
-for _name in list(dir(fixtures.ProjectStateTests)):
-    if _name.startswith('test_') and _name not in FullContextTests.__dict__:
-        if _name not in {'test_sensitive_counterevidence_blocks_without_sending_it',
-                         'test_change_after_worker_snapshot_prevents_dispatch',
-                         'test_long_citation_and_context_are_hash_bound_through_the_worker',
-                         'test_sensitive_tail_blocks_every_project_batch',
-                         'test_changed_citation_hash_is_never_exposed_as_verified',
-                         'test_late_counterevidence_rejects_claim_after_earlier_support',
-                         'test_source_edit_and_membership_addition_invalidate_cached_truth',
-                         'test_one_rejected_claim_does_not_suppress_other_checked_claim'}:
-            setattr(FullContextTests,_name,None)

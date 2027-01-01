@@ -38,19 +38,32 @@ The release checks use fixtures and temporary vaults.
 
 ### Project briefing verification
 
-With read verification enabled, a briefing can now send an eligible note
-larger than 12,000 bytes to the configured verifier. It checks the complete
-note, including any correction at the end. The ordinary `verify_answer`
-limit stays at 12,000 bytes per source.
+Read verification is off by default. To opt in, set
+`SECOND_BRAIN_TRIAGE_ENABLED=1` and `SECOND_BRAIN_JEV_READ_VERIFICATION=1`
+in both the server and project worker environments. Supply the TypeSafe
+credential privately through `TYPESAFE_API_KEY` or `TYPESAFE_AI_API_KEY`.
+The default preview mode works. Both processes must use the same model
+and verification settings. Requests share the local provider budget.
+
+A briefing can send an eligible note larger than 12,000 bytes to the
+verifier. It checks the complete note, including any correction at the
+end. The ordinary `verify_answer` limit stays at 12,000 bytes per source.
 
 One synchronous check fits up to eight sources and 48,000 bytes of
 canonical JSON, including the questions. If the evidence needs more room,
 the briefing queues work for the project worker. The batched strategy
 repeats the cited evidence in each request and checks all remaining sources
-before accepting a claim. With `jev-1.14.0` and
+before accepting a claim. With `SECOND_BRAIN_TRIAGE_MODEL=jev-1.14.0` and
 `SECOND_BRAIN_JEV_PROJECT_FULL_CONTEXT=1`, the worker checks each claim
 against the whole project in one request. That request must fit within
 512 sources and 1,100,000 canonical JSON bytes. Provider limits still apply.
+
+To process one queued request manually, use the same private environment
+and vault as the service. This can incur a provider charge.
+
+```sh
+.venv/bin/python scripts/verify_project_state.py --root "$SECOND_BRAIN_ROOT" --max-batches 1
+```
 
 Check `verification.progress` for pending or blocked work and
 `verification.diagnostics.claims` for the reason. Oversized, excluded or
