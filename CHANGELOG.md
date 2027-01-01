@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fewer unsupported search results
+
+Fast local recall can now leave recommendations empty when the notes
+mention a subject but lack the requested detail. For example, the gate
+location alone cannot tell you the entrance fee. The response explains
+the gap. Retry with the subject keywords and the same filters to browse.
+
+The check covers a limited set of direct English questions. It can miss
+paraphrases or accept an unrelated value. Open the source before using
+a result. No storage migration or new model is required.
+
+## [0.9.0](https://github.com/pcristin/second-brain-mcp/releases/tag/v0.9.0) · 2027-01-01
+
 Second Brain is a local MCP server for a Git-backed Markdown vault. You
 can record a decision in one client and open the evidence in another.
 Search and the disposable demo work without a model API key.

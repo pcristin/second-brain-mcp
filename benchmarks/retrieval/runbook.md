@@ -64,7 +64,10 @@ lacks its quote. `missing_excerpts_on_hits` lists only gaps on retrieved
 pages. At [the reference revision](https://github.com/pcristin/second-brain-mcp/commit/cd7030960c22998bca95f7444febd5993dce04c6)
 83 of 100 answerable questions had every page and 83 had every quote.
 Both measures covered 103 of 120 individual sources. All 20 negatives
-returned results. Those count separately as false positives.
+returned results. The [abstention comparison](results/abstention-1/README.md)
+kept every previously retrieved development page and quote. Five negatives
+stopped returning results, leaving 15 known false positives. CI now
+protects each of those five abstentions independently.
 
 Use the same committed check and baseline for both revisions. The
 reference predates the check. From a clean proposed checkout, use Bash
@@ -82,11 +85,36 @@ reuses the proposed environment after checking both dependency files.
     benchmarks/retrieval/development-baseline.json | tar -x -C "$work/base"
   cmp pyproject.toml "$work/base/pyproject.toml"
   cmp uv.lock "$work/base/uv.lock"
-  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json"
+  rc=0
+  .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json" || rc=$?
+  .venv/bin/python -I -B - "$work/base.json" "$rc" "$(git rev-parse "$base^{commit}")" <<'PY'
+import json, sys
+from pathlib import Path
+
+path, rc, commit = sys.argv[1:]
+result = json.loads(Path(path).read_bytes())
+historical = commit in {
+    "cd7030960c22998bca95f7444febd5993dce04c6",
+    "79aeac340b760164a0c6f624dad992579351eef9",
+}
+expected = [
+    "q-0238867d1e7ca8cd", "q-19781aa45cd02f50", "q-644cf744b0dd132d",
+    "q-8beedfbbb0e60c05", "q-8dcc9feb746a1537",
+] if historical else []
+if (result.get("error") or not result.get("observed")
+        or rc != ("1" if historical else "0") or result["passed"] != (not historical)
+        or result["lost_pages"] or result["lost_excerpts"]
+        or sorted(result["new_negative_hits"]) != expected):
+    raise SystemExit(f"Unexpected regression result. Inspect {path}")
+print("Expected new negative hits", expected)
+PY
 )
 ```
 
-For a later comparison set `base` to the desired parent commit. If the
+The reference above and v0.9.0 should each report exactly five
+`new_negative_hits` against the tighter baseline and no lost evidence.
+For a later comparison set `base` to the desired parent commit and use a
+fresh work directory. Other commits must pass the check. If the
 dependency files differ, use separate locked environments. Compare the
 `observed` objects in both results with the checked-in file. With jq installed, use
 `jq '.observed' "$work/retrieval.json" > "$work/proposed.json"` and

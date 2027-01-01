@@ -8,6 +8,7 @@ from .recall_context import RecallRankingContext
 from typing import Any
 
 from .recall_request import RecallRequest
+from .recall_abstention import missing_detail
 from .pr_identity import PR_REF, restrict_candidates
 from . import recall_enrichment
 from .taxonomy_filters import TaxonomyFilter
@@ -119,9 +120,10 @@ def rank_recall_signals(
                     {"path": path, "title": meta["title"], "snippet": snippet}
                 )
             supported.add(path)
+    historical = context.historical_intent(query_text)
     selected_states = selected_recall_paths(
         selection,
-        historical_intent=context.historical_intent(query_text),
+        historical_intent=historical,
         explicit_as_of=request.as_of is not None,
     )
     candidates = {
@@ -320,6 +322,26 @@ def rank_recall_signals(
         ranked = recall_enrichment.merge(ranked, hints, original)
         discovery = {"local_search": {"translated": bool(hints.translated), "candidates": len(hints.paths()),
                                       "weak_match": hints.weak}}
+    abstention = {}
+    notice = ("Scope matches explicit metadata only; an empty result does not establish absence of unscoped or unchecked reports."
+              if request.scope else "Ranking is relevance, not factual verification.")
+    # Internal answer and source verification calls use an existing index
+    # and need the unmodified pool for their own evidence checks.
+    # Keep the historical selection intact when the request asks about
+    # an earlier version that matched the query.
+    previous = {p["path"] for p in selection["historical"]
+                if p["path"] in query_paths and p.get("temporal_state") in {"past", "superseded"}}
+    if (request.mode == "fast" and request.refresh_index and lexical
+            and not local_signals.get("incomplete_lookup") and not semantic_results and not discovery
+            and not (historical and previous) and not selection["conflicts"] and not requested_prs and not query_ids):
+        detail = missing_detail(query_text, ranked[:safe_limit * 2], temporal["candidates_by_path"], previous)
+        if detail:
+            # Both lists feed verification. Leave the independent recent list
+            # available for browsing and clear the internal list as well.
+            ranked = []
+            notice = (f"The search found too little evidence for the requested {detail}. "
+                      "To browse the topic, retry with keywords and the same filters. " + notice)
+            abstention = {"abstention": {"reason": "missing_detail", "detail": detail}}
     return {
         "mode": "hybrid" if semantic_results or discovery else "lexical_only",
         "query": query_text,
@@ -330,13 +352,13 @@ def rank_recall_signals(
         "scope": request.scope,
         "retrieval_selection": {
             **discovery,
+            **abstention,
             **({"project_id": request.project_id, "project_filter": "registered_wiki"}
                if request.project_id else {}),
             "scope_filter": "exact_metadata" if request.scope else "unfiltered",
             "scope_match": ("matched" if ranked else "none") if request.scope else "not_requested",
             "selected_candidates": len(ranked),
-            "notice": ("Scope matches explicit metadata only; an empty result does not establish absence of unscoped or unchecked reports."
-                       if request.scope else "Ranking is relevance, not factual verification."),
+            "notice": notice,
         },
         "temporal_as_of": temporal["as_of"],
         "conflicts": selection["conflicts"],

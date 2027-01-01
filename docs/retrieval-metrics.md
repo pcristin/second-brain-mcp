@@ -14,6 +14,53 @@ expected paths, expected terms and returned paths. Keep reports from
 explicit vaults private. The scorer never copies page text or snippets
 into the report.
 
+## When fast recall withholds a match
+
+Suppose a note says “Lantern Hill visitors enter through the north door.”
+Ask `What is the admission price for Lantern Hill?` with fast
+`recall_context`. With just that note and no semantic results, the
+response leaves `recommended_context` and `related_context` empty.
+Look for this entry inside `retrieval_selection` in either response size.
+
+```json
+{"abstention": {"reason": "missing_detail", "detail": "price"}}
+```
+
+Try `Lantern Hill` with the same filters to browse. A second note saying
+“Lantern Hill entry is free” keeps the normal ranking. A clue can be
+wrong or refer to something else. Check the source before answering.
+The check covers only the eligible pages selected for this request.
+Another page may still hold the answer. Recent pages remain available
+for browsing. Personal records and attributed reports keep their separate
+rules. A degraded lookup is inconclusive.
+
+The check handles simple English questions ending in a question mark
+about a year, date, time, frequency, duration, weight, price, rate,
+count, model, email address or phone number. It considers titles and
+full bodies of recommendations and related pages before verification.
+It looks for a possible value and subject words on the same page.
+At least one subject word must match. A page needs at least half as
+many matching subject words as the best match, up to three. For “What
+does Holly Cafe charge for lunch?” a page must also mention a word from
+“Holly Cafe”. A year by itself cannot supply a phone number or opening
+time. For some counts the check also looks for the object or action
+being counted and discounts dates such as “in 2023”.
+Short answers and paraphrases can be missed.
+
+Keyword searches, balanced recall, semantic matches, conflicts and
+internal lookups for answer verification keep their ordinary candidates.
+For a renamed project, a matching older title can identify the subject
+through the revision links in the same scope. Only the selected pages
+can supply the value. This keeps an expired price from standing in for
+today's price. Requests for earlier versions keep their normal results
+when an earlier page matched the search.
+The check also steps aside for compound questions it recognizes, queries
+over 400 characters, non-ASCII letters in the question or candidate text,
+and more than 128,000 characters of candidate text. It uses pages
+already read for ranking and makes no additional model requests.
+The [abstention comparison](../benchmarks/retrieval/results/abstention-1/README.md)
+measures how often this helped and how many unsupported results remain.
+
 ## What a recommendation shows
 
 After ranking and verification, `recall_context` looks for a passage that

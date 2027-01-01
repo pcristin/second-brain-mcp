@@ -12,8 +12,10 @@ The [excerpt selection rerun](results/excerpts-1/README.md) compares
 revisions on the same questions. Its [case list](results/excerpts-1/cases.csv)
 tracks all 41 original evidence gaps and both new losses by question ID.
 The [next excerpt comparison](results/excerpts-2/README.md) measured
-the follow-up change. The [CI check](runbook.md#check-retrieval-before-a-release)
-protects individual pages and quotes on the development split.
+the follow-up change. The [abstention comparison](results/abstention-1/README.md)
+checks whether the search withholds unsupported matches while preserving
+the sources for answerable questions. The [CI check](runbook.md#check-retrieval-before-a-release)
+protects individual pages, quotes and abstentions on the development split.
 
 | Workload | Pages | Development | Held out | Topics |
 | --- | ---: | ---: | ---: | ---: |
