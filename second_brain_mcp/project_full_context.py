@@ -1,7 +1,7 @@
 """Whole-project claim checks; source coverage is not source applicability."""
 import os
 import sqlite3
-from .project_wire_evidence import compact_state, evidence_budget, measure
+from .project_wire_evidence import compact_state, evidence_budget, measure, table_state
 from .read_verification import (POLICY, MAX_REQUEST_BYTES, questions_for, snapshot, unchanged, enabled,
     empty_response, validate_inputs, _evaluate, _decision, SOURCE_CONFIDENCE_FLOOR,
     SOURCE_PROBABILITY_FLOOR)
@@ -12,7 +12,7 @@ from .verification_inspection import with_read_diagnostics
 
 MAX_DOCUMENTS = 512
 MAX_BYTES = 1_100_000
-STRATEGY = 'full-context-v2'
+STRATEGY = 'full-context-v3'
 
 
 def strategy(config):
@@ -58,6 +58,11 @@ def request(documents, claim, query, as_of, model):
         packed_size, packed_digest = measure(compact, questions, model)
         if packed_size < size:
             state, size, digest = compact, packed_size, packed_digest
+        if size > MAX_BYTES * 3 // 4:
+            table = table_state(compact)
+            table_size, table_digest = measure(table, questions, model)
+            if table_size < size:
+                state, size, digest = table, table_size, table_digest
     if size > MAX_BYTES:
         raise ValueError('full_context_request_too_large')
     return state, questions, digest

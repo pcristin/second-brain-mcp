@@ -84,7 +84,9 @@ class ProjectWireEvidenceTests(unittest.TestCase):
             doc['text'] += 'More observations. ' * 22
         self.assertGreater(len(canonical_json(self.docs).encode()), MAX_BYTES)
         state, questions, _ = self.prepare()
-        self.assertEqual({d['path']: d['text'] for d in state['sources']},
+        from test_project_context_table import restore
+        decoded = restore(state) if isinstance(state, str) else state
+        self.assertEqual({d['path']: d['text'] for d in decoded['sources']},
                          {d['path']: d['text'] for d in self.docs})
         wire = {'state': state, 'questions': questions, 'model': self.model}
         self.assertLessEqual(len(canonical_json(wire).encode()), MAX_BYTES)

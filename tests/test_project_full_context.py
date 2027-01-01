@@ -18,6 +18,9 @@ class FullContextTests(fixtures.ProjectVerificationChecks, fixtures.GitVaultTest
         object.__setattr__(self.vault,'triage_config',replace(self.vault.triage_config,model='jev-1.14.0'))
         original=self.client.evaluate
         def evaluate(state,questions):
+            if isinstance(state, str):
+                from test_project_context_table import restore
+                state = restore(state)
             return {**original(state,questions),'model':'jev-1.14.0'}
         self.client.evaluate=evaluate
 
