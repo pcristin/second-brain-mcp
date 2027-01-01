@@ -166,6 +166,37 @@ class RecallAbstentionTests(GitVaultTestCase):
                         view = self.recall(query, include_recent=recent)
                         self.assertEqual([p["path"] for p in view["recommended_context"]], ["wiki/new.md"])
 
+    def test_replacements_still_need_their_own_value(self):
+        for old, new in (("", "supersedes: wiki/old.md\n"), ("superseded_by: wiki/new.md\n", "")):
+            for body in ("There is a gate.", "Admission was $20."):
+                self.page("old", "Lantern", body, "valid_from: 2025-01-01\n" + old)
+                self.page("new", "Juniper", "Enter through the arch.", "valid_from: 2025-02-01\n" + new)
+                for query in ("What does Lantern cost?", "What is the entry fee for Juniper?"):
+                    with self.subTest(old=old, body=body, query=query):
+                        view = self.recall(query)
+                        self.assertFalse(view["recommended_context"])
+                        self.assertEqual(view["retrieval_selection"]["abstention"]["detail"], "price")
+
+    def test_an_unrelated_revision_cannot_supply_another_subjects_price(self):
+        self.page("hall", "Lantern Hall", "The gate faces east.")
+        self.page("old", "Fern Wharf", "We sell tickets.", "valid_from: 2025-01-01\n")
+        self.page("new", "Marina", "Ticket price is $25.", "valid_from: 2025-02-01\nsupersedes: wiki/old.md\n")
+        query = "What is the ticket price at Lantern Hall?"
+        self.assertFalse(self.recall(query)["recommended_context"])
+
+    def test_only_the_visible_revision_can_supply_a_price_across_two_renames(self):
+        self.page("old", "Lantern", "Entry is $10.", "valid_from: 2025-01-01\n")
+        self.page("mid", "Juniper", "Entry is $20.", "valid_from: 2025-02-01\nsupersedes: wiki/old.md\n")
+        revision = "valid_from: 2025-03-01\nsupersedes: wiki/mid.md\n"
+        self.page("new", "Marina", "Find the gate on the left.", revision)
+        query = "What does Lantern cost?"
+        self.assertFalse(self.recall(query, include_recent=False)["recommended_context"])
+        self.page("new", "Marina", "Entry is $25.", revision)
+        for date, expected in (("2025-02-15", "mid"), ("2025-04-15", "new")):
+            with self.subTest(date=date):
+                view = self.recall(query, include_recent=False, as_of=date)
+                self.assertEqual([p["path"] for p in view["recommended_context"]], [f"wiki/{expected}.md"])
+
     def test_single_value_requests_with_and_without_the_detail(self):
         for query, detail, answer in (
             ("What does Sequoia cost?", "price", "Tickets are €40."),

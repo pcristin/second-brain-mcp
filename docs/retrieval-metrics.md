@@ -49,8 +49,11 @@ Short answers and paraphrases can be missed.
 
 Keyword searches, balanced recall, semantic matches, conflicts and
 internal lookups for answer verification keep their ordinary candidates.
-The check preserves linked revisions because the replacement may use a
-different name from the original.
+For a renamed project, a matching older title can identify the subject
+through the revision links in the same scope. Only the selected pages
+can supply the value. This keeps an expired price from standing in for
+today's price. Requests for earlier versions keep their normal results
+when an earlier page matched the search.
 The check also steps aside for compound questions it recognizes, queries
 over 400 characters, non-ASCII letters in the question or candidate text,
 and more than 128,000 characters of candidate text. It uses pages

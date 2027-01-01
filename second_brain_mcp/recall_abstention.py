@@ -7,6 +7,7 @@ verifies an answer.
 
 import re
 
+from .recall_temporal import linked_query_paths
 from .retrieval import search_terms
 
 
@@ -95,16 +96,23 @@ _FIELDS = (
 
 
 def _has_value(detail: str, query: str, subject: set[str], billed: set[str],
-               clue: re.Pattern, ranked: list[dict], pages: dict[str, dict]) -> bool:
-    # A replacement can carry the answer under a completely different
-    # name. Either end of the revision chain can declare the link.
-    visible = {hit["path"] for hit in ranked}
-    for path, page in pages.items():
-        for link in (*page["supersedes"], *page["superseded_by"]):
-            if (path in visible or link in visible) and link in pages and pages[link]["scope"] == page["scope"]:
-                return True
-
+               clue: re.Pattern, ranked: list[dict], pages: dict[str, dict], previous: set[str]) -> bool:
     remaining = 128_000
+    # A matched predecessor can supply the old name, never a value.
+    # Follow the same bounded, same-scope links as temporal selection.
+    aliases = {hit["path"]: set() for hit in ranked}
+    for path in previous:
+        targets = aliases.keys() & linked_query_paths({path}, pages)
+        if not targets:
+            continue
+        title = pages[path]["title"]
+        remaining -= len(title)
+        if remaining < 0:
+            return True
+        terms = subject.intersection(search_terms(title))
+        for target in targets:
+            aliases[target].update(terms)
+
     matches = []
     for hit in ranked:
         page = pages[hit["path"]]
@@ -113,7 +121,7 @@ def _has_value(detail: str, query: str, subject: set[str], billed: set[str],
         if remaining < 0 or _NON_ASCII_WORD.search(body) or _NON_ASCII_WORD.search(title):
             return True
         text = title + "\n" + body
-        overlap = subject.intersection(search_terms(text))
+        overlap = subject.intersection(search_terms(text)) | aliases[hit["path"]]
         if detail in {"quantity", "time"}:
             text = _CALENDAR.sub(" ", text)
         # "What does A charge for lunch?" A lunch price elsewhere cannot
@@ -139,7 +147,7 @@ def _has_value(detail: str, query: str, subject: set[str], billed: set[str],
     return supported > 0 and 2 * supported >= min(6, best)
 
 
-def missing_detail(query: str, ranked: list[dict], pages: dict[str, dict]) -> str | None:
+def missing_detail(query: str, ranked: list[dict], pages: dict[str, dict], previous: set[str]) -> str | None:
     """Check both recommendation and related pages before verification."""
     if (not ranked or len(query) > 400 or not query.endswith("?")
             or _COMPOUND.search(query[:-1]) or _NON_ASCII_WORD.search(query)):
@@ -152,7 +160,7 @@ def missing_detail(query: str, ranked: list[dict], pages: dict[str, dict]) -> st
         subject = billed | (set(search_terms(query[match.end():])) - _FILLER)
         if not subject:
             subject = set(search_terms(" ".join(match.groups(default="")))) - _FILLER
-        if subject and not _has_value(detail, query, subject, billed, clue, ranked, pages):
+        if subject and not _has_value(detail, query, subject, billed, clue, ranked, pages, previous):
             return detail
         return None
     return None
