@@ -36,17 +36,21 @@ rules. A degraded lookup is inconclusive.
 
 The check handles simple English questions ending in a question mark
 about a year, date, time, frequency, duration, weight, price, rate,
-count, model, email address or phone number. It considers titles and full bodies
-of recommendations and related pages together, before verification.
+count, model, email address or phone number. It considers titles and
+full bodies of recommendations and related pages before verification.
 It looks for a possible value and subject words on the same page.
-A page needs at least half as many matching subject words as the best
-match, up to three. For example, a fare on an unrelated route may
-match the field alone. For some counts the check also looks for the
-object or action being counted and discounts dates such as “in 2023”.
+At least one subject word must match. A page needs at least half as
+many matching subject words as the best match, up to three. For “What
+does Holly Cafe charge for lunch?” a page must also mention a word from
+“Holly Cafe”. A year by itself cannot supply a phone number or opening
+time. For some counts the check also looks for the object or action
+being counted and discounts dates such as “in 2023”.
 Short answers and paraphrases can be missed.
 
 Keyword searches, balanced recall, semantic matches, conflicts and
 internal lookups for answer verification keep their ordinary candidates.
+The check preserves linked revisions because the replacement may use a
+different name from the original.
 The check also steps aside for compound questions it recognizes, queries
 over 400 characters, non-ASCII letters in the question or candidate text,
 and more than 128,000 characters of candidate text. It uses pages

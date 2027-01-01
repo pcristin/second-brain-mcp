@@ -111,6 +111,61 @@ class RecallAbstentionTests(GitVaultTestCase):
             with self.subTest(query=query):
                 self.assertTrue(self.recall(query)["recommended_context"])
 
+    def test_incidental_numbers_do_not_supply_dates_times_or_phone_numbers(self):
+        for query, detail, answer in (
+            ("What is the opening date for Willow Park?", "date", "Opening on 2027-03-16."),
+            ("What time does Willow Park open?", "time", "The gates open at 8am."),
+            ("What is the phone number for Willow Park?", "phone", "Office 555-0100."),
+        ):
+            with self.subTest(query=query):
+                self.page("park", "Willow Park", "We printed 12 maps in 2024.")
+                result = self.recall(query)
+                self.assertFalse(result["recommended_context"])
+                self.assertEqual(result["retrieval_selection"]["abstention"]["detail"], detail)
+                self.page("park", "Willow Park", answer)
+                self.assertTrue(self.recall(query)["recommended_context"])
+
+    def test_price_without_any_subject_match_is_not_support(self):
+        self.page("menu", "Meadow Inn", "Price of a meal is $20.")
+        result = self.recall("What is the price of Driftwood?", include_recent=False)
+        self.assertFalse(result["recommended_context"])
+        self.assertEqual(result["retrieval_selection"]["abstention"]["detail"], "price")
+
+    def test_calendar_and_price_formats_are_not_contact_numbers_or_opening_times(self):
+        self.page("park", "Willow Park", "Maps were $12.50 on 2026-06-13.")
+        for query in ("What time does Willow Park open?", "What is the phone number for Willow Park?"):
+            with self.subTest(query=query):
+                self.assertFalse(self.recall(query)["recommended_context"])
+
+    def test_clock_words_need_time_context(self):
+        query = "What time does Willow Park open?"
+        self.page("park", "Willow Park", "We have three gates and a single kiosk.")
+        self.assertFalse(self.recall(query)["recommended_context"])
+        for answer in ("The gates open at nine.", "The gates open at 9.", "Nine to five."):
+            with self.subTest(answer=answer):
+                self.page("park", "Willow Park", answer)
+                self.assertTrue(self.recall(query)["recommended_context"])
+
+    def test_price_of_same_service_at_another_provider_is_not_support(self):
+        self.page("cafe", "Holly Cafe", "Lunch served here.")
+        self.page("menu", "Meadow Inn", "Lunch is $20.")
+        query = "What does Holly Cafe charge for lunch?"
+        result = self.recall(query, include_recent=False)
+        self.assertFalse(result["recommended_context"])
+        self.assertEqual(result["retrieval_selection"]["abstention"]["detail"], "price")
+        self.page("menu", "Holly Cafe menu", "Lunch is $20.")
+        self.assertTrue(self.recall(query)["recommended_context"])
+
+    def test_a_linked_replacement_may_not_repeat_the_subject(self):
+        for old, new in (("", "supersedes: wiki/old.md\n"), ("superseded_by: wiki/new.md\n", "")):
+            self.page("old", "Lantern", "Retired.", "valid_from: 2025-01-01\n" + old)
+            self.page("new", "Juniper", "The price is $25.", "valid_from: 2025-02-01\n" + new)
+            for recent in (False, True):
+                for query in ("What does Lantern cost?", "What is the price of Lantern?"):
+                    with self.subTest(old=old, recent=recent, query=query):
+                        view = self.recall(query, include_recent=recent)
+                        self.assertEqual([p["path"] for p in view["recommended_context"]], ["wiki/new.md"])
+
     def test_single_value_requests_with_and_without_the_detail(self):
         for query, detail, answer in (
             ("What does Sequoia cost?", "price", "Tickets are €40."),

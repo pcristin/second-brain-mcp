@@ -87,18 +87,34 @@ reuses the proposed environment after checking both dependency files.
   cmp uv.lock "$work/base/uv.lock"
   rc=0
   .venv/bin/python -I -B "$work/base/scripts/eval_retrieval_regression.py" > "$work/base.json" || rc=$?
-  if (( rc != 0 )); then
-    # An older build can fail the stricter baseline. Require a complete run.
-    test "$rc" -eq 1
-    jq -e '.observed and (.error == null)' "$work/base.json" >/dev/null
-    jq '{lost_pages, lost_excerpts, new_negative_hits}' "$work/base.json"
-  fi
+  .venv/bin/python -I -B - "$work/base.json" "$rc" "$(git rev-parse "$base^{commit}")" <<'PY'
+import json, sys
+from pathlib import Path
+
+path, rc, commit = sys.argv[1:]
+result = json.loads(Path(path).read_bytes())
+historical = commit in {
+    "cd7030960c22998bca95f7444febd5993dce04c6",
+    "79aeac340b760164a0c6f624dad992579351eef9",
+}
+expected = [
+    "q-0238867d1e7ca8cd", "q-19781aa45cd02f50", "q-644cf744b0dd132d",
+    "q-8beedfbbb0e60c05", "q-8dcc9feb746a1537",
+] if historical else []
+if (result.get("error") or not result.get("observed")
+        or rc != ("1" if historical else "0") or result["passed"] != (not historical)
+        or result["lost_pages"] or result["lost_excerpts"]
+        or sorted(result["new_negative_hits"]) != expected):
+    raise SystemExit(f"Unexpected regression result. Inspect {path}")
+print("Expected new negative hits", expected)
+PY
 )
 ```
 
 The reference above and v0.9.0 should each report exactly five
 `new_negative_hits` against the tighter baseline and no lost evidence.
-For a later comparison set `base` to the desired parent commit. If the
+For a later comparison set `base` to the desired parent commit and use a
+fresh work directory. Other commits must pass the check. If the
 dependency files differ, use separate locked environments. Compare the
 `observed` objects in both results with the checked-in file. With jq installed, use
 `jq '.observed' "$work/retrieval.json" > "$work/proposed.json"` and

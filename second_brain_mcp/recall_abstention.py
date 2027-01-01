@@ -36,9 +36,16 @@ _COUNTED = re.compile(
     re.I,
 )
 _CALENDAR = re.compile(r"\b(?:(?:in|from|since|during|until|through) (?:19|20)\d\d|\d{4}-\d\d-\d\d)\b", re.I)
+_DATE = (r"\b(?:\d{1,2}[/-]\d{1,2}|\d{1,2}\.\d{1,2}\.\d{2,4}|"
+         r"\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}(?:st|nd|rd|th))\b")
+_HOUR = r"(?:[01]?\d|2[0-3]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+_CLOCK = (r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:0?\d|1[0-2])\s*[ap]\.?m\b|"
+          rf"\b(?:at|by|from|around|past|opens?|starts?) {_HOUR}\b|\b{_HOUR}(?: to |[-–]){_HOUR}\b")
+_PHONE = (r"\b\d{7,15}\b|\b\d{3}[-. ]\d{4}\b|\+\d(?:[ ().-]*\d){6,14}\b|"
+          r"\b\d{2,5}[-. ]\d{3,4}[-. ]\d{3,4}\b|\b(?:\d{2}[-. ]){3,4}\d{2}\b")
 
 
-def _field(name: str, question: str, words: str, symbols: str = r"\d"):
+def _field(name: str, question: str, words: str, symbols: str):
     return (name, re.compile(r"^(?:" + question + r")\b", re.I),
             re.compile(symbols + r"|\b(?:" + words + r"|" + _DENIAL + r")\b", re.I))
 
@@ -57,10 +64,11 @@ _FIELDS = (
     _field("year", r"(?:in )?(?:what|which) year", r"years?|century|decade", r"\b\d{4}s?\b"),
     _field("date", r"(?:on )?(?:what|which) date|" + _attribute("date|deadline"),
            r"dates?|deadline|january|february|march|april|may|june|july|august|september|"
-           r"october|november|december|today|yesterday|tomorrow|week|month|\w+day"),
+           r"october|november|december|today|yesterday|tomorrow|week|month|\w+day|"
+           r"jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec", _DATE),
     _field("time", r"(?:at )?(?:what|which) time",
-           _NUMBER + r"|time|hours?|minutes?|clock|midnight|noon|dawn|dusk|sunrise|sunset|"
-           r"morning|afternoon|evening|night|before|after|until|when|late|early"),
+           r"time|hours?|minutes?|clock|midnight|noon|dawn|dusk|sunrise|sunset|"
+           r"morning|afternoon|evening|night|before|after|until|when|late|early", _CLOCK),
     _field("frequency", r"how (?:many times|often)",
            r"once(?! (?:we|they|he|she|it|you|i|the)\b)|twice|thrice|times|always|every|daily|weekly|monthly|annually|"
            r"as often|frequency|anytime|again|no limit|per|up to|maximum|quota|limit",
@@ -77,17 +85,25 @@ _FIELDS = (
     _field("rate", _attribute("rates?"), r"rates?|per|percent|percentage", _CURRENCY + r"|%|/\w"),
     _field("email", _attribute(r"e-?mail(?: address)?"), r"e-?mail|contact|inbox", "@"),
     _field("phone", _attribute(r"(?:phone|telephone|mobile)(?: number)?"),
-           r"phone|telephone|mobile|call|contact|extension|ext|tel"),
+           r"phone|telephone|mobile|call|contact|extension|ext|tel", _PHONE),
     _field("model", _attribute(r"model(?: number)?"),
            r"models?|make|brand|series|product|manufacturer|version|use[sd]?|using|picked|chose|bought",
            r'[\d"“”\x60]|(?-i:\b[A-Z]{2,}\b|(?<=\w )[A-Z][a-z]{2,})'),
     _field("quantity", r"how many|how much|" + _attribute("number"),
-           _NUMBER + r"|" + _PAYMENT + r"|no|any|all|several|few|many|count|number|plenty|lot"),
+           _NUMBER + r"|" + _PAYMENT + r"|no|any|all|several|few|many|count|number|plenty|lot", r"\d"),
 )
 
 
-def _has_value(detail: str, query: str, subject: set[str], clue: re.Pattern,
-               ranked: list[dict], pages: dict[str, dict]) -> bool:
+def _has_value(detail: str, query: str, subject: set[str], billed: set[str],
+               clue: re.Pattern, ranked: list[dict], pages: dict[str, dict]) -> bool:
+    # A replacement can carry the answer under a completely different
+    # name. Either end of the revision chain can declare the link.
+    visible = {hit["path"] for hit in ranked}
+    for path, page in pages.items():
+        for link in (*page["supersedes"], *page["superseded_by"]):
+            if (path in visible or link in visible) and link in pages and pages[link]["scope"] == page["scope"]:
+                return True
+
     remaining = 128_000
     matches = []
     for hit in ranked:
@@ -98,9 +114,12 @@ def _has_value(detail: str, query: str, subject: set[str], clue: re.Pattern,
             return True
         text = title + "\n" + body
         overlap = subject.intersection(search_terms(text))
-        if detail == "quantity":
+        if detail in {"quantity", "time"}:
             text = _CALENDAR.sub(" ", text)
-        matches.append((overlap, bool(clue.search(text))))
+        # "What does A charge for lunch?" A lunch price elsewhere cannot
+        # answer the question, however closely the service names match.
+        relevant = not billed or not billed.isdisjoint(overlap)
+        matches.append((overlap, relevant and bool(clue.search(text))))
 
     # "How many kayaks can I rent?" A count of canoes at the same dock
     # is a poor match when a different page explicitly mentions kayaks.
@@ -117,7 +136,7 @@ def _has_value(detail: str, query: str, subject: set[str], clue: re.Pattern,
     # words so verbose questions don't require long answers.
     best = max(len(words) for words, _ in matches)
     supported = max((len(words) for words, value in matches if value), default=0)
-    return 2 * supported >= min(6, best)
+    return supported > 0 and 2 * supported >= min(6, best)
 
 
 def missing_detail(query: str, ranked: list[dict], pages: dict[str, dict]) -> str | None:
@@ -129,10 +148,11 @@ def missing_detail(query: str, ranked: list[dict], pages: dict[str, dict]) -> st
         match = prompt.match(query)
         if not match:
             continue
-        subject = set(search_terms(query[match.end():])) - _FILLER
+        billed = set(search_terms(match.groupdict(default="").get("item", ""))) - _FILLER
+        subject = billed | (set(search_terms(query[match.end():])) - _FILLER)
         if not subject:
             subject = set(search_terms(" ".join(match.groups(default="")))) - _FILLER
-        if subject and not _has_value(detail, query, subject, clue, ranked, pages):
+        if subject and not _has_value(detail, query, subject, billed, clue, ranked, pages):
             return detail
         return None
     return None
