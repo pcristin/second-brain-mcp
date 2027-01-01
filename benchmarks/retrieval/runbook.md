@@ -23,6 +23,55 @@ for a frozen configuration. Its 600 questions cover 100 other projects.
 Changing `--repeats` changes the number of passes, never the sample size.
 The optional `--style keywords` measures a different input strategy.
 
+## Check retrieval before a release
+
+CI runs one offline pass of the 120 natural development questions against
+1,000 synthetic pages. It uses Second Brain's fast search with the same
+index checks, restart, positive and negative controls, and scoring as the
+comparison. No provider, peer packages or live vault are needed. Keep the
+600 held-out questions for a separate comparison after tuning.
+
+From the repository root, sync the locked dependencies once. Then use
+Python 3.12 in that environment to reproduce the check offline.
+
+```sh
+uv sync --locked --no-install-project
+work=$(mktemp -d)
+.venv/bin/python scripts/eval_retrieval_regression.py > "$work/retrieval.json"
+cat "$work/retrieval.json"
+```
+
+The command exits 1 on a regression or incomplete run. A result can
+contain every expected page in the first five ranks and omit a quote
+within the 400 characters returned per page. Read the fields separately.
+
+| Field | How to investigate |
+| --- | --- |
+| `lost_pages` | [Look up the question ID](#inspect-a-markdown-miss) and compare the listed path with the top five. One missing source matters even on a partially correct answer. |
+| `lost_excerpts` | Check the exact supporting words on that page against the returned excerpts. A missing page can also cost its quote. |
+| `new_negative_hits` | Check which previously unanswered question now returns a result. |
+| `error` | Fix a failed control, degraded request, adapter failure or input mismatch before comparing results. |
+
+### Review a baseline change
+
+The [development baseline](development-baseline.json) records the input
+digests, budget and exceptions by question and path. An absent page also
+lacks its quote. `missing_excerpts_on_hits` lists only gaps on retrieved
+pages. At [the reference revision](https://github.com/pcristin/second-brain-mcp/commit/cd7030960c22998bca95f7444febd5993dce04c6)
+83 of 100 answerable questions had every page and 83 had every quote.
+Both measures covered 103 of 120 individual sources. All 20 negatives
+returned results. Those count separately as false positives.
+
+Rerun the check on the base and proposed revisions. Compare the
+`observed` object with the checked-in file. With jq installed, use
+`jq '.observed' "$work/retrieval.json" > "$work/proposed.json"` and
+`diff -u benchmarks/retrieval/development-baseline.json "$work/proposed.json"`.
+Inspect every changed pair. New gains cannot cancel a fresh loss on a
+different question or page. After confirming a repeatable improvement,
+remove the corresponding exception in a reviewed PR. Explain any
+intentional loss and include both sets of counts. A new corpus or
+budget requires a new comparison. The check never writes the baseline.
+
 ## Install the two peers separately
 
 The tested platform is Linux x86_64 with Python 3.12 and Node 24. Dependency

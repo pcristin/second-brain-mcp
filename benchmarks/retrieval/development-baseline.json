@@ -1,0 +1,101 @@
+{
+  "corpus_manifest_sha256": "57c4e0b27109b5d69ca31da82e1d46d96f5bac0ef9048a73a1ed8cdac41a4b10",
+  "query_sha256": "ea42ab8412ae49a9bc2e412bfdaa0cff4b468fe61a4f18ba4ad67fd90fe7fdda",
+  "case_digest": "9ef1619479f6f02c2f8522a7baa40e54fabb915eca5937282d70ded29fa870e7",
+  "questions": 120,
+  "k": 5,
+  "characters_per_rank": 400,
+  "missing_pages": [
+    [
+      "q-021e90bdd6300e7f",
+      "wiki/69dca1c888bf822d.md"
+    ],
+    [
+      "q-1c07e04194f6bcc4",
+      "wiki/e7486c7d7d31d755.md"
+    ],
+    [
+      "q-28ae7119cc8d1ca0",
+      "wiki/3fbd57167dc01968.md"
+    ],
+    [
+      "q-364e89b56e31e169",
+      "wiki/e1760fbee8a49e27.md"
+    ],
+    [
+      "q-416d88cce0491ffc",
+      "wiki/20a057c92e0d3ea9.md"
+    ],
+    [
+      "q-4378cda4da28583a",
+      "wiki/aaf76152dbe3a7ef.md"
+    ],
+    [
+      "q-4f312e5ea3dab32b",
+      "wiki/7ac926fc0a9554b8.md"
+    ],
+    [
+      "q-5ca367cdf7dffa40",
+      "wiki/f66eacb7fb1c1456.md"
+    ],
+    [
+      "q-60d6393dd164616d",
+      "wiki/191d6910c18abd68.md"
+    ],
+    [
+      "q-82442c4830dc58f2",
+      "wiki/248c35cdc49f145a.md"
+    ],
+    [
+      "q-84589e624a83bc71",
+      "wiki/f9e0d923b8331693.md"
+    ],
+    [
+      "q-90d8b7e053715181",
+      "wiki/ddd6fe67c11afe11.md"
+    ],
+    [
+      "q-b36074ec345c073f",
+      "wiki/47998386766f4a5c.md"
+    ],
+    [
+      "q-e0ee86d48dc7fcb6",
+      "wiki/0272cb3f05d5da8f.md"
+    ],
+    [
+      "q-e129ed9184c67347",
+      "wiki/54aad3ab0d104bb8.md"
+    ],
+    [
+      "q-eced25c467228cb4",
+      "wiki/4a15b6fd901654b0.md"
+    ],
+    [
+      "q-f43a0325f20e06b0",
+      "wiki/22da099af65ac789.md"
+    ]
+  ],
+  "missing_excerpts_on_hits": [],
+  "negative_hits": [
+    "q-0238867d1e7ca8cd",
+    "q-129dd840ddcb8a3a",
+    "q-19781aa45cd02f50",
+    "q-2da7e3784be4c4bd",
+    "q-36393fa11a2526b7",
+    "q-60112a0dd97aba70",
+    "q-644cf744b0dd132d",
+    "q-688a97fb09bdb0fe",
+    "q-6c70b52203a2cc17",
+    "q-6fe7de4afb32da6f",
+    "q-761558ab7b3e4ab0",
+    "q-87b1d7747c035110",
+    "q-8beedfbbb0e60c05",
+    "q-8dcc9feb746a1537",
+    "q-9a46ee9efe079c68",
+    "q-beeaf43b00de1eac",
+    "q-c51802a5ee8c20be",
+    "q-f01c9a1f6fb0d1c7",
+    "q-fe941140b3331bfb",
+    "q-feb505570097e826"
+  ]
+}

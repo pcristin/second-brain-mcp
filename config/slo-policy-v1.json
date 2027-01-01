@@ -23,6 +23,7 @@
     "capture",
     "attributed_capture",
     "recall",
+    "retrieval_regression",
     "mixed_recall",
     "russian_reminders",
     "postwrite_rerank",

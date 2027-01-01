@@ -64,8 +64,14 @@ jobs:
         run: |
           uv run --locked python scripts/verify_release_candidate.py --revision HEAD |
             jq -e '
-              .gates |= map(if .passed then {name, duration_ms} else . end) |
-              ., (.passed and .commit == env.GITHUB_SHA and (.gates | length >= 18))
+              .gates |= map(
+                if .passed and .name == "retrieval_regression" then
+                  {name, duration_ms, coverage: (.stdout | fromjson | del(.observed))}
+                elif .passed then {name, duration_ms}
+                else . end
+              ) |
+              ., (.passed and .commit == env.GITHUB_SHA and (.gates | length >= 19)
+                  and any(.gates[]; .name == "retrieval_regression" and .coverage.passed == true))
             '
 
       - name: Test the messaging adapter

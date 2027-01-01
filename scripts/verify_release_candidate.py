@@ -38,6 +38,7 @@ DEFAULT_GATES = (
     Gate("capture", ("{python}", "scripts/eval_capture.py")),
     Gate("attributed_capture", ("{python}", "scripts/eval_attributed_capture_release.py")),
     Gate("recall", ("{python}", "scripts/eval_recall.py")),
+    Gate("retrieval_regression", ("{python}", "scripts/eval_retrieval_regression.py")),
     Gate("mixed_recall", ("{python}", "scripts/eval_mixed_recall.py")),
     Gate("russian_reminders", ("{python}", "scripts/eval_russian_reminders.py")),
     Gate("postwrite_rerank", ("{python}", "scripts/eval_postwrite_rerank.py")),
