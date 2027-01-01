@@ -84,6 +84,18 @@ class ContextTableTests(unittest.TestCase):
         self.docs[1]['sha256'] = 'c' * 64
         self.assertNotEqual(self.prepare()[2], digest)
 
+    def test_only_an_exact_opening_level_one_heading_can_stand_for_a_title(self):
+        for doc, body in zip(self.docs, (
+                '  \n# Title\n', '## Title\n', 'Intro\n# Title\n',
+                '# Title extra\n', '# title\n', '# Title', '# Title\r\n')):
+            doc['metadata']['title'] = 'Title'
+            doc['text'] = body
+        state, _, _ = self.prepare()
+        # The last source is cited and therefore precedes the seven examples.
+        titles = [row[3] for row in json.loads(state)['sources'][1:8]]
+        self.assertEqual(titles, [True] + ['Title'] * 6)
+        self.assertEqual(restore(state), self.regular())
+
     def test_escaped_transport_size_and_body_match_the_measured_request(self):
         state, questions, digest = self.prepare()
         sent = []

@@ -68,9 +68,11 @@ A generated project link can refer back to its source by self-reference.
 If the request still exceeds 825,000 bytes, the worker also measures a
 compact JSON table sent as a [text state](https://docs.typesafe.ai/concepts/state).
 Each row carries one complete source, with named columns and zero-based
-references to shared attributes and project IDs. An exact copy of the
-first heading can stand for the title. An update date identical to the
-creation date can refer to it. Other dates, custom fields and unrecognized
+references to shared attributes and project IDs. The title can refer to
+an opening level-one heading only when the body starts, after optional
+whitespace, with `# `, the exact nonempty title and a line feed. A later
+heading or a `##` heading leaves the title intact. An update date identical
+to the creation date can refer to it. Other dates, custom fields and unrecognized
 links stay with their source. The worker selects a table only when the
 whole request, including JSON escaping and questions, is smaller.
 
