@@ -213,6 +213,38 @@ class BriefingConflictTests(unittest.TestCase):
                     self.assertEqual(self.sides(result), ['Garden gate is enabled.', 'Garden gate is disabled.'])
                     self.assertEqual(result['current_decisions'], [])
 
+    def test_recall_and_briefing_share_as_of_rules_without_mutating_cached_claims(self):
+        a = self.page('old', structured(claim('enabled')),
+                      extra='valid_from: 2026-05-01\nsuperseded_by: wiki/decisions/new.md')
+        b = self.page('parallel', structured(claim('disabled')))
+        self.page('new', structured(claim('disabled')), extra='valid_from: 2026-06-01')
+        matches = [{'path': p.relative_to(self.root).as_posix(), 'title': p.stem,
+                    'score': 1.0, 'snippets': []} for p in (a, b)]
+        with patch.object(Vault, 'search_wiki', return_value=matches):
+            for as_of, count in [('2026-05-31', 1), ('2026-06-01', 0), ('2026-05-31', 1)]:
+                result = self.vault.recall_context(
+                    'Garden gate', scope='garden', as_of=as_of, limit=3, include_recent=False,
+                    include_semantic=False, include_derived_signals=False, refresh_index=False)
+                self.assertEqual(len(result['conflicts']), count)
+                self.assertEqual(len(self.read(as_of=as_of)['conflicts']), count)
+
+    def test_shared_line_omits_inactive_objects_from_the_decision(self):
+        live = claim('green', subject='Garden hose')
+        expired = claim('east', valid_until='2026-06-05')
+        self.page('multi', structured(live, expired, indent=None))
+        row, = self.read()['current_decisions']
+        self.assertEqual(json.loads(row['text']), live)
+
+    def test_protected_goal_offers_checkboxes_without_promoting_claims_or_restricted_tasks(self):
+        self.page('gate', structured(claim('enabled')))
+        self.page('goal', '- [ ] Check the hinge.\n\n' + structured(claim('disabled')), page_type='goal')
+        self.page('other', '- [ ] Restricted item.\n', page_type='goal', extra='privacy: sensitive')
+        result = self.read()
+        self.assertFalse(result['conflicts'])
+        self.assertEqual([i['text'] for i in result['next_actions']], ['- [ ] Check the hinge.'])
+        self.assertNotIn('disabled', json.dumps(result))
+        self.assertNotIn('Restricted item', json.dumps(result))
+
     def test_explicit_dispute_does_not_include_a_past_or_unrelated_prose_match(self):
         self.page('past', structured(claim('east', valid_until='2026-06-01')))
         self.page('a', structured(claim('east')))

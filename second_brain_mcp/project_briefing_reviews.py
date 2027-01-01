@@ -18,6 +18,7 @@ from .project_briefing_content import (
 )
 from .project_briefing import explicit_wiki_links
 from .task_policy import briefing_actions
+from .temporal_selection import TRUSTED_SUPERSESSION_ZONES
 
 def _review_blocks(review_sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     from . import reviews
@@ -120,7 +121,10 @@ def build_project_briefing(
     include_recorded_candidates: bool = False,
     task_states: Mapping[str, str] | None = MappingProxyType({}),
 ) -> dict[str, Any]:
-    sources = {str(item["path"]): item for item in selected_documents}
+    sources = {str(item["path"]): item for item in selected_documents
+               if item.get("trust_zone", "canonical") in TRUSTED_SUPERSESSION_ZONES}
+    goals = {item["path"]: item for item in selected_documents
+             if item.get("trust_zone") == "protected" and item["metadata"].get("type") == "goal"}
     all_candidates = [*selection["current"], *selection["historical"]]
     warnings.extend(selection.get("warnings", []))
     citations: dict[str, dict[str, Any]] = {}
@@ -143,11 +147,13 @@ def build_project_briefing(
     questions: list[tuple[str, int, dict[str, Any]]] = []
     actions: list[tuple[str, int, dict[str, Any]]] = []
     for candidate in selection["current"]:
-        source = sources.get(str(candidate["path"]))
+        path = candidate["path"]
+        source = sources.get(path) or goals.get(path)
         if source is None:
             continue
         doc_questions, doc_actions = _body_items(source, citations=citations)
-        questions.extend(doc_questions)
+        if path in sources:
+            questions.extend(doc_questions)
         actions.extend(briefing_actions(source, doc_actions, task_states))
         actions.extend(_metadata_actions(source, citations=citations))
 
@@ -225,7 +231,7 @@ def build_project_briefing(
     if len(conflict_groups) > limit:
         coverage["truncated"] = True
     from .briefing_overview import build_evidence_overview
-    overview = build_evidence_overview(selected_documents, selection, as_of=request['as_of'],
+    overview = build_evidence_overview(list(sources.values()), selection, as_of=request['as_of'],
                                        limit=limit, citations=citations)
     overview['source_count'] = coverage.get('documents_in_scope', len(selected_documents))
     returned_items = [

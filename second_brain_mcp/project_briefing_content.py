@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any
 
@@ -148,6 +149,21 @@ def _candidate_claims(candidate: dict[str, Any]) -> list[dict[str, Any]]:
     return [claim for claim in candidate.get("claims", []) if isinstance(claim, dict)]
 
 
+def _intact_array_line(source, admitted):
+    """One slot for a shared line only if every object on it was admitted."""
+    spans = [c["source_span"] for c in admitted if c.get("source_span")]
+    if len(spans) < 2:
+        return None
+    line = spans[0][0]
+    if any(start != line or end != line for start, end, _ in spans):
+        return None
+    try:
+        entries = json.loads(source["text"].splitlines()[line - 1])
+    except json.JSONDecodeError:
+        return None
+    return line if isinstance(entries, list) and len(entries) == len(spans) else None
+
+
 def _decision_claims(
     candidates: list[dict[str, Any]],
     sources: dict[str, dict[str, Any]],
@@ -164,11 +180,10 @@ def _decision_claims(
         source = sources.get(path)
         if source is None or str(source.get("metadata", {}).get("type", "")).casefold() not in {"decision", "project"}:
             continue
-        for claim in _candidate_claims(candidate):
-            if not current_claim(claim, instant):
-                continue
-            if _claim_key(claim) in conflicted:
-                continue
+        admitted = [claim for claim in _candidate_claims(candidate)
+                    if current_claim(claim, instant) and _claim_key(claim) not in conflicted]
+        intact = _intact_array_line(source, admitted)
+        for claim in admitted:
             span = _claim_line_range(source, claim)
             if span is None:
                 warnings.append(f"uncited_claim:{path}")
@@ -180,7 +195,7 @@ def _decision_claims(
                 span[0],
                 span[1],
                 kind="decision",
-                text=claim["source_span"][2] if claim.get("source_span") else None,
+                text=claim["source_span"][2] if claim.get("source_span") and span[0] != intact else None,
                 effective_at=str(claim.get("valid_from", "")),
             )
     return result

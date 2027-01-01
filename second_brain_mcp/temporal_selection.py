@@ -277,6 +277,19 @@ def select_current(
         if state == "current":
             if start is None or end is None:
                 warnings.append(f"missing_temporal_bounds:{path}")
+            # Extraction marks the page superseded as soon as a link is stored.
+            # The dated selector has established it still applies at this instant.
+            successors = candidate["superseded_by"]
+            if successors and (end or any(
+                target in by_path and by_path[target].get("valid_from")
+                and by_path[target].get("scope") == candidate.get("scope")
+                for target in successors
+            )):
+                candidate["claims"] = [
+                    {**c, "status": "current"} if isinstance(c, dict) and c.get("status") == "superseded"
+                    and c.get("extraction_activity") in {"deterministic:structured_block", "deterministic:sentence"}
+                    else c for c in candidate["claims"]
+                ]
             current.append(candidate)
         else:
             historical.append({**candidate, "temporal_state": state})
@@ -379,7 +392,8 @@ def _values_conflict(left: str, right: str) -> bool:
 
 
 def current_claim(claim, instant):
-    if str(claim.get("status", "current")).casefold() not in {"current", "active"}:
+    if (str(claim.get("status", "current")).casefold() not in {"current", "active"}
+            or claim.get("record_status", "current") not in {"current", "active"}):
         return False
     starts = parse_temporal_timestamp(claim.get("valid_from"), field="claim.valid_from")
     ends = parse_temporal_timestamp(claim.get("valid_until"), field="claim.valid_until")
