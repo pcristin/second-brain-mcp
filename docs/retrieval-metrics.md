@@ -29,7 +29,9 @@ Spanish about Moss Inlet can bring the English rule about tickets into
 view on a page titled “Ferry tickets at Moss Inlet”. A closing reference
 to the title or a shared name alone is weak evidence. A lookup for the
 name itself still searches for that name. These rules can miss a
-paraphrase or a qualification farther away.
+paraphrase or a qualification farther away. See the
+[measured gains and losses](../benchmarks/retrieval/results/excerpts-2/README.md)
+on the shared synthetic notes.
 
 For a long snippet that was scored, `snippet_start` counts Unicode
 characters skipped in the original retrieved text, which may include
