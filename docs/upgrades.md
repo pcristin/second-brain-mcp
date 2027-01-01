@@ -35,6 +35,7 @@ GnuPG. Sync the locked dependencies before going offline. From the
 application checkout run the following.
 
 ```sh
+set -eu
 uv sync --locked --no-install-project
 unshare --user --map-root-user --net .venv/bin/python -I -B tests/upgrade/rehearse.py
 ```
@@ -151,6 +152,7 @@ no GitHub credentials or real vault.
    for the following commands.
 
 ```sh
+set -eu
 umask 077
 parent=$(mktemp -d "$HOME/second-brain-review.XXXXXXXX")
 revision=$(git rev-parse --verify HEAD)
@@ -161,8 +163,10 @@ uv sync --locked --no-install-project
 
 The command checks every exported file against the Git tree, including
 its executable bit. It rejects unexpected top-level paths, tracked files
-covered by repository ignore rules, links, submodules and changes made by
-export filters. It runs the [offline drill](#rehearse-with-invented-data)
+covered by repository, checkout or global Git ignore rules, links,
+submodules and changes made by export filters. To inspect ignored
+tracked paths locally, run `git ls-files --cached --ignored --exclude-standard`.
+The candidate command runs the [offline drill](#rehearse-with-invented-data)
 on the selected commit and runs the full [release checks](../CONTRIBUTING.md#test-a-change)
 in a separate export. Locked dependency installation can use the network.
 If the drill cannot run, check namespace support and the pinned dependency

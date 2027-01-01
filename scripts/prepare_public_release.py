@@ -54,8 +54,8 @@ def check_checkout(root, revision):
     require(git(root, "rev-parse", "--is-shallow-repository").strip() == b"false",
             "Use a checkout with full history.")
     require(not git(root, "status", "--porcelain"), "Use a clean checkout.")
-    require(not git(root, "ls-files", "--cached", "--ignored", "--exclude-per-directory=.gitignore"),
-            "Remove tracked local or ignored files from the proposed release.")
+    require(not git(root, "ls-files", "--cached", "--ignored", "--exclude-standard"),
+            "Review tracked files matching ignored paths before release.")
 
 
 def manifest(root, revision):

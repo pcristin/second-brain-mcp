@@ -1,10 +1,11 @@
 """Exercise release preparation with a tiny local application history."""
 from __future__ import annotations
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
@@ -24,6 +25,10 @@ ARCHIVE = f"second-brain-mcp-{VERSION}.tar.gz"
 class PublicReleaseTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {
+            "HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / "config"),
+            "GIT_CONFIG_GLOBAL": str(self.home / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+        }))
         self.root = self.home / "repo"
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
@@ -189,9 +194,26 @@ class PublicReleaseTests(unittest.TestCase):
                 self.prepare()
             self.assertFalse(self.out.exists())
 
-    def test_only_committed_version_is_eligible(self):
+    def test_local_version_edit_requires_a_new_commit(self):
         self.write("pyproject.toml", '[project]\nname = "second-brain-mcp"\nversion = "9.9.9"\n')
         with self.assertRaises(release.CandidateError):
+            self.prepare()
+        self.assertFalse(self.out.exists())
+
+    def test_committed_version_drives_archive_name_notes_and_review(self):
+        self.write("pyproject.toml", '[project]\nname = "second-brain-mcp"\nversion = "9.8.7"\n')
+        self.commit()
+        self.prepare()
+        public = self.out / "public"
+        self.assertTrue((public / "second-brain-mcp-9.8.7.tar.gz").is_file())
+        self.assertIn("v9.8.7", (public / "RELEASE.md").read_text())
+        self.assertIn("v9.8.7", (self.out / "REVIEW.md").read_text())
+        self.assertEqual(json.loads((self.out / "checks.json").read_bytes())["proposed_tag"], "v9.8.7")
+
+    def test_invalid_committed_version_blocks_the_draft(self):
+        self.write("pyproject.toml", '[project]\nname = "second-brain-mcp"\nversion = "invalid"\n')
+        self.commit()
+        with self.assertRaisesRegex(release.CandidateError, "version"):
             self.prepare()
         self.assertFalse(self.out.exists())
 
@@ -225,6 +247,20 @@ class PublicReleaseTests(unittest.TestCase):
                     patch.object(release, "rehearse", return_value=PRIOR), self.assertRaises(release.CandidateError):
                 release.prepare(self.root, self.sha, self.out)
             self.assertFalse(self.out.exists())
+
+    def test_tracked_file_matching_per_checkout_exclude_stops_release(self):
+        (self.root / ".git/info/exclude").write_text("/docs/field notes.md\n")
+        with self.assertRaisesRegex(release.CandidateError, "ignored"):
+            self.prepare()
+        self.assertFalse(self.out.exists())
+
+    def test_tracked_file_matching_global_exclude_stops_release(self):
+        ignore = self.home / "excludes"
+        ignore.write_text("/docs/field notes.md\n")
+        self.git("config", "--file", str(self.home / "gitconfig"), "core.excludesFile", str(ignore))
+        with self.assertRaisesRegex(release.CandidateError, "ignored"):
+            self.prepare()
+        self.assertFalse(self.out.exists())
 
     def test_hidden_local_paths_and_links_cannot_enter_the_bundle(self):
         for path in ("wiki/private.md", ".env", "docs/settings.db"):
@@ -267,6 +303,7 @@ class PublicReleaseTests(unittest.TestCase):
 
     def test_cli_reports_failure_without_reprinting_private_logs(self):
         with patch.object(release, "prepare", side_effect=OSError("private fixture path")), \
-                redirect_stderr(StringIO()) as err:
+                redirect_stderr(StringIO()) as err, redirect_stdout(StringIO()) as out:
             self.assertEqual(release.main(["--revision", self.sha, "--out", str(self.out)]), 1)
-        self.assertNotIn("private fixture path", err.getvalue())
+        self.assertNotIn("private fixture path", out.getvalue() + err.getvalue())
+        self.assertEqual(out.getvalue(), "")
