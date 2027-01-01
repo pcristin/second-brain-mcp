@@ -7,9 +7,11 @@ import re
 from .project_catalog import canonical_json
 
 
-# Keep scope, dates, status, authorship and user-defined fields inline.
+# The first representation shares only trust and classification fields.
 _SHARED = ('privacy', 'review_required', 'trust_zone', 'retention',
            'taxonomy_version', 'triage_category')
+_ATTRIBUTES = ('type', 'scope', 'status', 'speaker', 'speaker_role',
+               'confidence', 'sources', 'categories_json')
 _RECEIPTS = {'triage_decision_id': re.compile('[a-f0-9]{64}'),
              'triage_operation_id': re.compile('triage-[a-f0-9]{40}')}
 
@@ -58,24 +60,56 @@ def _source(document):
     return source
 
 
+def _attributes(metadata):
+    return tuple((k, metadata[k]) for k in _ATTRIBUTES if k in metadata)
+
+
+def _self_links(source):
+    # Only index small, generated self-links. Other citations stay verbatim.
+    items = source.get('project_memberships', [])
+    if (items and len(items) <= 16 and all(
+            item.get('cites_self') and len(item['project_id']) <= 128 for item in items)):
+        return [item['project_id'] for item in items]
+    return []
+
+
+def _heading(title, text):
+    return bool(title and '\n' not in title and text.lstrip().startswith('# ' + title + '\n'))
+
+
 def evidence_budget(limit):
-    """Count a lower bound, charging each shareable group just once."""
-    seen = {}
+    """Count only unavoidable bytes before choosing the final representation."""
+    shared, attributes, projects = {}, {}, set()
 
     def admit(document):
         nonlocal limit
         source = _source(document)
         meta = source['metadata']
-        profile = _profile(meta)
-        if profile in seen:
-            # Reuse the original strings for large identical front matter.
-            # The digest and local verification still see every original value.
-            document['metadata'].update(seen[profile])
-            for key in _SHARED:
-                meta.pop(key, None)
-        else:
-            seen[profile] = dict(profile)
-        limit -= len(canonical_json(source).encode())
+        for values, seen in ((_profile(meta), shared), (_attributes(meta), attributes)):
+            if not values:
+                continue
+            if values not in seen:
+                seen[values] = dict(values)
+                limit -= len(canonical_json(seen[values]).encode())
+            else:
+                # Reuse large identical strings without changing the original digest.
+                document['metadata'].update(seen[values])
+            for key, _ in values:
+                del meta[key]
+        if _heading(meta.get('title'), source['text']):
+            del meta['title']
+        if meta.get('updated') and meta['updated'] == meta.get('created'):
+            del meta['updated']
+        if links := _self_links(source):
+            del source['project_memberships']
+            for project in links:
+                if project not in projects:
+                    projects.add(project)
+                    limit -= len(canonical_json(project).encode())
+        # Table columns replace field names. Count values for those columns,
+        # other metadata and the complete body. Final sizing includes escapes.
+        values = [meta.pop(k) for k in ('title', 'created', 'updated', 'observed_at') if k in meta]
+        limit -= len(canonical_json([*source.values(), *values]).encode())
         return limit >= 0
 
     return admit
@@ -108,3 +142,38 @@ def compact_state(state, original_digest):
         sources.append(source)
     return {**state, 'sources': sources, 'shared_metadata': [dict(key) for key in refs],
             'unpacked_request_sha256': original_digest}
+
+
+def table_state(compact):
+    """A single self-describing JSON text keeps table whitespace predictable."""
+    columns = [
+        'path', 'shared_metadata index (zero-based)', 'attributes index (zero-based)',
+        'title (true = first # heading)', 'created', 'updated (true = created)',
+        'observed_at', 'self-cited project indexes in projects (zero-based)',
+        'remaining metadata', 'remaining source fields', 'text',
+    ]
+    attributes, projects, rows = {}, {}, []
+    for document in compact['sources']:
+        extra = document.copy()
+        path, text = extra.pop('path'), extra.pop('text')
+        ref = extra.pop('metadata_ref', None)
+        meta = extra.pop('metadata').copy()
+        profile = _attributes(meta)
+        attrs = attributes.setdefault(profile, len(attributes))
+        for key, _ in profile:
+            del meta[key]
+        title = meta.pop('title', None)
+        if _heading(title, text):
+            title = True
+        created = meta.pop('created', None)
+        updated = meta.pop('updated', None)
+        if updated and updated == created:
+            updated = True
+        links = None
+        if ids := _self_links(extra):
+            del extra['project_memberships']
+            links = [projects.setdefault(p, len(projects)) for p in ids]
+        rows.append([path, ref, attrs, title, created, updated, meta.pop('observed_at', None),
+                     links, meta, extra, text])
+    return canonical_json({**compact, 'source_columns': columns, 'projects': list(projects),
+                          'attributes': [dict(key) for key in attributes], 'sources': rows})

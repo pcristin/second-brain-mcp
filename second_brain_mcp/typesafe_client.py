@@ -100,7 +100,7 @@ class TypeSafeHttpClient:
         self.transport=transport or _http_transport
         self.long_context=long_context
 
-    def evaluate(self,state:dict,questions:dict)->dict:
+    def evaluate(self,state:dict | str,questions:dict)->dict:
         if not self._api_key:
             raise TypeSafeError('not_configured')
         if self.model not in {'jev-1.13.0', 'jev-1.14.0'} or not isinstance(questions,dict) or not questions or len(questions)>20:

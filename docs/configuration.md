@@ -62,8 +62,18 @@ Above 550,000 bytes, full-context verification tries a smaller representation.
 It sends each source path and complete body. Sources with the same
 combination of `privacy`, `review_required`, `trust_zone`, `retention`,
 `taxonomy_version` and `triage_category` share a single copy of those
-fields. Titles, dates, status, authorship and custom fields stay inline.
+fields. In this format titles, dates, status and authorship stay inline.
 A generated project link can refer back to its source by self-reference.
+
+If the request still exceeds 825,000 bytes, the worker also measures a
+compact JSON table sent as a [text state](https://docs.typesafe.ai/concepts/state).
+Each row carries one complete source, with named columns and zero-based
+references to shared attributes and project IDs. An exact copy of the
+first heading can stand for the title. An update date identical to the
+creation date can refer to it. Other dates, custom fields and unrecognized
+links stay with their source. The worker selects a table only when the
+whole request, including JSON escaping and questions, is smaller.
+
 The original file hashes and generated triage receipt IDs stay bound to
 the request through a single digest. Source screening and the worker's
 local checks use the originals. The provider can still reject a request
