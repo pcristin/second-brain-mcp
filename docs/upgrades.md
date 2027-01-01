@@ -133,10 +133,72 @@ revocations by silently restoring older OAuth state.
 
 ## Prepare a release
 
-Keep a private draft with the full candidate SHA, changes since the prior
-commit, tested runtimes and [client coverage](client-compatibility.md),
-migration and rollback requirements, remaining risks and links to passing
-[release checks](../CONTRIBUTING.md#test-a-change), secret scan and rehearsal
-evidence. Recheck the exact merged commit if it changes. Obtain explicit
-maintainer approval for that revision before creating a tag or publishing
-a release.
+The [candidate command](../scripts/prepare_public_release.py) builds
+a private draft. It has no publication step. It creates no tag and needs
+no GitHub credentials or real vault.
+
+### Prepare the merged revision
+
+1. Review the `Unreleased` section of the [changelog](../CHANGELOG.md)
+   in a PR. Keep links in that section usable outside the repository.
+   The draft uses this section and proposes the version in `pyproject.toml`.
+2. Start with a clean, trusted, full checkout of the reviewed merge on
+   Linux. Confirm its full SHA against the merge and GitHub CI. Use Git,
+   Python 3.12, uv, GnuPG and `unshare` with user and network namespaces.
+   Keep private configuration and credentials outside this checkout.
+3. Choose a new private directory outside the checkout and any vault.
+   The example makes one under your home directory. Use the same shell
+   for the following commands.
+
+```sh
+umask 077
+parent=$(mktemp -d "$HOME/second-brain-review.XXXXXXXX")
+revision=$(git rev-parse --verify HEAD)
+uv sync --locked --no-install-project
+.venv/bin/python -I -B scripts/prepare_public_release.py \
+  --revision "${revision:?}" --out "${parent:?}/candidate"
+```
+
+The command checks every exported file against the Git tree, including
+its executable bit. It rejects unexpected top-level paths, tracked files
+covered by repository ignore rules, links, submodules and changes made by
+export filters. It runs the [offline drill](#rehearse-with-invented-data)
+on the selected commit and runs the full [release checks](../CONTRIBUTING.md#test-a-change)
+in a separate export. Locked dependency installation can use the network.
+If the drill cannot run, check namespace support and the pinned dependency
+manifests. Run a failing check separately in a private terminal for details.
+Retry with a fresh output name. Existing drafts are never overwritten.
+
+### Inspect the result
+
+| File under `candidate/` | Purpose |
+| --- | --- |
+| `REVIEW.md` | Private approval checklist with the proposed tag, exact SHA and comparison to the rehearsal reference. |
+| `checks.json` | Private runtime, commit, Git tree, individual check results and rehearsal evidence. |
+| `public/RELEASE.md` | Proposed release text with links pinned to this commit. |
+| `public/second-brain-mcp-*.tar.gz` | Source snapshot including tests and synthetic fixtures. History-based tools need a full clone. |
+| `public/SHA256SUMS` | Digests of the archive and notes. Verify them before sharing. |
+
+```sh
+(
+  set -eu
+  cd "${parent:?}/candidate/public"
+  sha256sum -c SHA256SUMS
+  test "$(gzip -cd second-brain-mcp-*.tar.gz | git get-tar-commit-id)" = "${revision:?}"
+  tar -tzf second-brain-mcp-*.tar.gz
+)
+```
+
+Keep the entire draft private during review. On the same toolchain a
+second build for the same SHA should produce identical `public/` files.
+Compare them with `diff -r`. Durations in `checks.json` may differ.
+Record the matching GitHub CI and Gitleaks job links privately. Inspect
+the archive and release text for private data, check [client coverage](client-compatibility.md),
+migration and rollback requirements, and remaining risks. Confirm the
+tag is unused. If the commit changes, repeat the checks and rebuild.
+
+Obtain explicit maintainer approval for the proposed tag and full SHA
+before creating any tag or publishing a release. Keep the review and
+evidence files private even after approval. For the next release, move
+the published notes under a dated version heading and start a new
+`Unreleased` section in a PR.
