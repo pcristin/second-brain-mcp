@@ -10,7 +10,8 @@ def recorded_decision_candidates(candidates, sources, citations, *, as_of, confl
         if source is None:
             continue
         metadata = source['metadata']
-        if metadata.get('type') != 'decision' or not metadata.get('valid_from'):
+        if (metadata.get('type') != 'decision' or not metadata.get('valid_from')
+                or metadata.get('status', 'active').casefold() not in {'current', 'active', 'superseded'}):
             continue
         claims = _candidate_claims(candidate)
         if claims:

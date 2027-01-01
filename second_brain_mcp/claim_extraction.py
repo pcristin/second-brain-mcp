@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 import hashlib
+from itertools import accumulate
 import json
 import re
 from typing import Any
@@ -142,7 +144,8 @@ def _claim_body(text: str) -> str:
     return STRUCTURED_CLAIMS_RE.sub("", strip_frontmatter(text))
 
 
-def extract_page_claims(path: str, text: str, *, metadata=None, body=None) -> tuple[Claim, ...]:
+def extract_page_claims(path: str, text: str, *, metadata=None, body=None,
+                        structured_records=None) -> tuple[Claim, ...]:
     """Extract the same ordered claims for graph indexing and temporal ranking."""
     if metadata is None:
         metadata = parse_frontmatter(text) or {}
@@ -152,7 +155,7 @@ def extract_page_claims(path: str, text: str, *, metadata=None, body=None) -> tu
     seen = set()
     defaults = _claim_defaults(metadata, text)
 
-    for raw in _structured_claims(text):
+    for raw, span in _structured_claims(text, with_spans=structured_records is not None):
         claim = _claim_from_values(
             path,
             raw,
@@ -160,6 +163,10 @@ def extract_page_claims(path: str, text: str, *, metadata=None, body=None) -> tu
             "deterministic:structured_block",
         )
         if claim is not None:
+            if structured_records is not None:
+                # Ordinal identity also distinguishes claims with the same
+                # normalized ID in different scopes or with different spelling.
+                structured_records[len(claims)] = (span, str(raw.get("status", "current")).casefold())
             claims.append(claim)
             seen.add(claim.claim_id)
 
@@ -184,15 +191,30 @@ def extract_page_claims(path: str, text: str, *, metadata=None, body=None) -> tu
     return tuple(claims)
 
 
-def _structured_claims(text: str) -> list[dict[str, Any]]:
+def _structured_claims(text: str, *, with_spans: bool):
+    """Validate the whole array before locating individual original objects."""
     match = STRUCTURED_CLAIMS_RE.search(text)
     if match is None:
-        return []
+        return
     try:
-        value = json.loads(match.group(1))
+        entries = json.loads(match.group(1))
     except json.JSONDecodeError:
-        return []
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+        return
+    if not with_spans:
+        for item in entries:
+            if isinstance(item, dict):
+                yield item, None
+        return
+    starts = list(accumulate(map(len, text.splitlines(keepends=True)), initial=0))
+    decoder = json.JSONDecoder()
+    cursor = match.start(1) + 1
+    for item in entries:
+        while text[cursor] in " \t\r\n,":
+            cursor += 1
+        _, end = decoder.raw_decode(text, cursor)
+        if isinstance(item, dict):
+            yield item, (bisect_right(starts, cursor), bisect_right(starts, end - 1), text[cursor:end])
+        cursor = end
 
 
 def _claim_defaults(metadata: dict[str, str], text: str = "") -> dict[str, str]:

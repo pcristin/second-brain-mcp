@@ -146,7 +146,8 @@ def verified_briefing(vault, result, query, as_of, context_paths=None, expected_
     competing = [c['path'] for c in result['citations'] if c['path'].startswith('wiki/')]
     required_paths = list(dict.fromkeys([*paths, *competing, *(context_paths or [])]))
     paths = required_paths[:MAX_SOURCES]
-    scan_incomplete = any(
+    restricted = 'briefing_evidence_excluded' in result.get('warnings', [])
+    scan_incomplete = restricted or any(
         warning in {'document_scan_truncated', 'project_document_scan_truncated'}
         or warning.startswith('document_unreadable:')
         for warning in result.get('warnings', [])
@@ -155,7 +156,8 @@ def verified_briefing(vault, result, query, as_of, context_paths=None, expected_
     # size rejections can go to the worker, never a provider's judgment.
     too_many = len(required_paths) > MAX_SOURCES
     if scan_incomplete or too_many:
-        verification = empty_response(paths, claims, 'partial', [], model=context.config.model)
+        warnings = ['project_evidence_unavailable:source_excluded'] if restricted else []
+        verification = empty_response([] if restricted else paths, claims, 'partial', warnings, model=context.config.model)
     elif paths:
         verification = verify(context, query=query, evidence_paths=paths, claims=claims,
                               as_of=evaluation_as_of or as_of, project_batch=True)

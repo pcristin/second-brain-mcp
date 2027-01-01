@@ -6,7 +6,7 @@ import hashlib
 import re
 from typing import Any
 
-from .temporal_selection import parse_temporal_timestamp
+from .temporal_selection import claim_literal, current_claim, parse_temporal_timestamp
 
 _CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[\s\]\s+\S")
 _ANY_CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\]")
@@ -73,6 +73,9 @@ def evidence_item(
 
 
 def _claim_line_range(source: dict[str, Any], claim: dict[str, Any]) -> tuple[int, int] | None:
+    if claim.get("extraction_activity") == "deterministic:structured_block":
+        span = claim.get("source_span")
+        return span[:2] if span else None
     lines, body_offset = _frontmatter_lines(str(source["text"]))
     subject = _normal_text(str(claim.get("subject", "")))
     value = _normal_text(str(claim.get("value", "")))
@@ -95,10 +98,10 @@ def _claim_line_range(source: dict[str, Any], claim: dict[str, Any]) -> tuple[in
 
 def _claim_key(claim: dict[str, Any]) -> tuple[str, str, str, str]:
     return (
-        _normal_text(str(claim.get("scope", ""))),
-        _normal_text(str(claim.get("subject", ""))),
-        _normal_text(str(claim.get("relation", "")).replace(" ", "_")),
-        _normal_text(str(claim.get("value", ""))),
+        str(claim.get("scope", "")),
+        claim_literal(claim.get("subject", "")),
+        claim_literal(str(claim.get("relation", "")).replace(" ", "_")),
+        claim_literal(claim.get("value", "")),
     )
 
 
@@ -158,11 +161,7 @@ def _decision_claims(
         if source is None or str(source.get("metadata", {}).get("type", "")).casefold() not in {"decision", "project"}:
             continue
         for claim in _candidate_claims(candidate):
-            if str(claim.get("status", "current")).casefold() in _CLOSED_STATUS:
-                continue
-            starts = parse_temporal_timestamp(claim.get("valid_from"), field="claim.valid_from")
-            ends = parse_temporal_timestamp(claim.get("valid_until"), field="claim.valid_until")
-            if instant and ((starts and instant < starts) or (ends and instant >= ends)):
+            if not current_claim(claim, instant):
                 continue
             if _claim_key(claim) in conflicted:
                 continue
@@ -177,6 +176,7 @@ def _decision_claims(
                 span[0],
                 span[1],
                 kind="decision",
+                text=claim["source_span"][2] if claim.get("source_span") else None,
                 effective_at=str(claim.get("valid_from", "")),
             )
     return result
@@ -218,6 +218,7 @@ def _claim_changes(
                     span[0],
                     span[1],
                     kind=kind,
+                    text=claim["source_span"][2] if claim.get("source_span") else None,
                     effective_at=change_at,
                 )
     return result

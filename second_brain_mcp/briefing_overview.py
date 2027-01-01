@@ -57,6 +57,12 @@ def _first_body_block(text, *, max_chars=MAX_EXCERPT_CHARS):
     return None
 
 
+def allows_context(source):
+    return (source['metadata'].get('privacy', 'personal') in {'personal', 'public'}
+            and source['metadata'].get('review_required', 'false').casefold() == 'false'
+            and not sensitive_text(source['text']))
+
+
 def build_evidence_overview(documents, selection, *, as_of, limit, citations):
     """Select source records independently of sparse structured-claim extraction."""
     candidates = {item['path']: item for item in [*selection['current'], *selection['historical']]}
@@ -65,9 +71,8 @@ def build_evidence_overview(documents, selection, *, as_of, limit, citations):
     for source in documents:
         path = source['path']
         metadata = source['metadata']
-        if (metadata.get('privacy', 'personal') not in {'personal', 'public'}
-                or path in {'wiki/log.md', 'wiki/index.md'} or path.endswith('/index.md')
-                or sensitive_text(source['text'])):
+        if (not allows_context(source) or path in {'wiki/log.md', 'wiki/index.md'}
+                or path.endswith('/index.md')):
             continue
         candidate = candidates.get(path, {})
         state = candidate.get('temporal_state', 'current_candidate')
@@ -123,8 +128,9 @@ def finalize_evidence_overview(context, result, expected_generation, *, safe_pat
     elif verification.get('status') in {'unavailable', 'unchecked', 'disabled', 'pending'}:
         overview['reason'] = 'verification_' + verification['status']
     citations = {citation['id']: citation for citation in result['citations']}
+    evidence = [*overview['items'], *(item for group in result.get('conflicts', []) for item in group['items'])]
     hashes = {citations[cid]['path']: citations[cid]['content_sha256']
-              for item in overview['items'] for cid in item['citation_ids']}
+              for item in evidence for cid in item['citation_ids']}
     with context.read_snapshot() as generation:
         changed = generation != expected_generation
         if not changed:
@@ -134,14 +140,18 @@ def finalize_evidence_overview(context, result, expected_generation, *, safe_pat
             except (OSError, ValueError):
                 changed = True
     if changed:
-        overview_ids = {cid for item in overview['items'] for cid in item['citation_ids']}
+        invalid_ids = {cid for item in evidence for cid in item['citation_ids']}
+        if result.get('conflicts'):
+            result['conflicts'] = []
+            result['warnings'] = [w for w in result['warnings'] if not w.startswith('explicit_conflict:')]
+            result['warnings'].append('conflict_source_changed')
+            result['coverage']['truncated'] = True
         other_items = [item for section in ('current_decisions', 'next_actions', 'changes', 'open_questions')
                        for item in result.get(section, [])]
-        other_items += [item for group in result.get('conflicts', []) for item in group['items']]
         other_items += verification.get('withheld_items', [])
         retained_ids = {cid for item in other_items for cid in item['citation_ids']}
         result['citations'] = [citation for citation in result['citations']
-                               if citation['id'] not in overview_ids or citation['id'] in retained_ids]
+                               if citation['id'] not in invalid_ids or citation['id'] in retained_ids]
         overview.update(status='unavailable', reason='source_changed', items=[], returned=0, truncated=True)
         result['warnings'] = list(dict.fromkeys([*result['warnings'], 'overview_source_changed']))
     return result

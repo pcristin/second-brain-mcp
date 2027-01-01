@@ -1,0 +1,111 @@
+"""Pair contradictory records without turning either side into a decision."""
+from collections import defaultdict
+import re
+
+from .project_briefing_content import (
+    _add_item, _candidate_claims, _claim_key, _frontmatter_lines,
+)
+from .temporal_selection import (
+    TRUSTED_SUPERSESSION_ZONES, claim_literal, current_claim, parse_temporal_timestamp,
+)
+
+
+# Prose needs an explicit opposite, never just two different values.
+_PAIRS = (('enabled', 'disabled'), ('allowed', 'forbidden'), ('on', 'off'), ('true', 'false'),
+          ('allowed', 'disallowed'), ('allowed', 'not allowed'), ('enabled', 'not enabled'))
+_STATES = {state for pair in _PAIRS for state in pair}
+_QUALIFIED = re.compile(
+    r'\b(?:if|unless|when|while|before|after|assuming|only|hypothetical|example|'
+    r'draft|simulation|proposed|it|this|that|otherwise|perhaps|maybe)\b', re.I)
+
+
+def _standalone(source, claim):
+    """Accept just one complete declaration, optionally under its page title."""
+    if (claim.get('extraction_activity') != 'deterministic:sentence'
+            or source['metadata'].get('type') not in {'decision', 'project'}
+            or _QUALIFIED.search(claim['subject']) or _QUALIFIED.search(source['title'])):
+        return None
+    lines, offset = _frontmatter_lines(source['text'])
+    body = [(i, line.rstrip()) for i, line in enumerate(lines[offset:], offset + 1) if line.strip()]
+    if body and body[0][1] == '# ' + source['title']:
+        body.pop(0)
+    if body and re.fullmatch(r'Related:\s*(?:\[\[[^\[\]]+\]\]\s*)+', body[0][1]):
+        body.pop(0)
+    if len(body) != 1:
+        return None
+    line, text = body[0]
+    expected = f"{claim['subject']} is {claim['value']}."
+    if text[0].isspace() or claim_literal(text) != claim_literal(expected):
+        return None
+    return line, line, text
+
+
+def project_conflicts(selection, sources, as_of, citations, warnings):
+    """Withhold all disputed keys, even when an entire group cannot be cited."""
+    declared = defaultdict(set)
+    labels = {}
+    for group in selection.get('conflicts', []):
+        key = _claim_key(group)[:3]
+        labels[key] = group['subject']
+        for entry in group['values']:
+            declared[(*key, claim_literal(entry['value']))].update(entry['paths'])
+
+    instant = parse_temporal_timestamp(as_of, field='as_of')
+    evidence = defaultdict(dict)
+    states = defaultdict(set)
+    for candidate in selection['current']:
+        path = candidate['path']
+        source = sources.get(path)
+        if source is None or candidate.get('trust_zone') not in TRUSTED_SUPERSESSION_ZONES:
+            continue
+        for claim in _candidate_claims(candidate):
+            key = _claim_key(claim)
+            group, value = key[:3], key[3]
+            state = key[2] == 'is_a' and value in _STATES
+            if not state and path not in declared.get(key, ()):
+                continue
+            if not current_claim(claim, instant):
+                continue
+            if claim.get('extraction_activity') == 'deterministic:structured_block':
+                span = claim.get('source_span')
+            elif state:
+                span = _standalone(source, claim)
+                if not span:
+                    continue
+            else:
+                continue
+            if state:
+                states[group].add(value)
+                labels.setdefault(group, claim['subject'])
+            if span:
+                evidence[key].setdefault(path, (span, claim.get('valid_from', '')))
+
+    disputed = set(declared)
+    for group, states_present in states.items():
+        for left, right in _PAIRS:
+            if left in states_present and right in states_present:
+                disputed.update(((*group, left), (*group, right)))
+
+    groups = defaultdict(set)
+    for key in disputed:
+        groups[key[:3]].add(key[3])
+    result = []
+    for group, values in sorted(groups.items()):
+        scope, _, relation = group
+        items = []
+        cited = set()
+        for value in sorted(values):
+            for path, (span, effective_at) in evidence[(*group, value)].items():
+                start, end, text = span
+                before = len(items)
+                _add_item(items, citations, sources[path], start, end,
+                          kind='conflict', text=text, effective_at=effective_at)
+                if len(items) > before:
+                    cited.add(value)
+        if len(cited) < 2 or cited != values:
+            warnings.append('uncited_conflict')
+            continue
+        items.sort(key=lambda row: (row[0], row[1]))
+        result.append({'scope': scope, 'subject': labels[group], 'relation': relation,
+                       'items': [row[2] for row in items]})
+    return disputed, result

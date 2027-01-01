@@ -7,16 +7,14 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from .briefing_conflicts import project_conflicts
 from .project_briefing_content import (
     _CHECKBOX,
     _add_item,
-    _candidate_claims,
-    _claim_line_range,
     _claim_changes,
     _decision_claims,
     _body_items,
     _metadata_actions,
-    _normal_text,
 )
 from .project_briefing import explicit_wiki_links
 from .task_policy import briefing_actions
@@ -123,22 +121,12 @@ def build_project_briefing(
     task_states: Mapping[str, str] | None = MappingProxyType({}),
 ) -> dict[str, Any]:
     sources = {str(item["path"]): item for item in selected_documents}
-    candidates_by_path = {str(item["path"]): item for item in selection["current"]}
     all_candidates = [*selection["current"], *selection["historical"]]
     warnings.extend(selection.get("warnings", []))
-    conflicts = list(selection.get("conflicts", []))
-    conflict_keys: set[tuple[str, str, str, str]] = set()
-    for conflict in conflicts:
-        for value in conflict.get("values", []):
-            key = (
-                _normal_text(str(conflict.get("scope", ""))),
-                _normal_text(str(conflict.get("subject", ""))),
-                _normal_text(str(conflict.get("relation", "")).replace(" ", "_")),
-                _normal_text(str(value.get("value", ""))),
-            )
-            conflict_keys.add(key)
-
     citations: dict[str, dict[str, Any]] = {}
+    conflict_keys, conflict_groups = project_conflicts(
+        selection, sources, request["as_of"], citations, warnings,
+    )
     decisions = _decision_claims(
         list(selection["current"]),
         sources,
@@ -173,35 +161,6 @@ def build_project_briefing(
             citations,
             warnings=warnings,
         )
-
-    conflict_groups: list[dict[str, Any]] = []
-    for conflict in conflicts:
-        items: list[tuple[str, int, dict[str, Any]]] = []
-        for value in conflict.get("values", []):
-            for path in value.get("paths", []):
-                candidate = candidates_by_path.get(str(path))
-                source = sources.get(str(path))
-                if candidate is None or source is None:
-                    continue
-                for claim in _candidate_claims(candidate):
-                    if (
-                        _normal_text(str(claim.get("subject", ""))) != _normal_text(str(conflict.get("subject", "")))
-                        or _normal_text(str(claim.get("relation", "")).replace(" ", "_")) != _normal_text(str(conflict.get("relation", "")).replace(" ", "_"))
-                        or _normal_text(str(claim.get("value", ""))) != _normal_text(str(value.get("value", "")))
-                    ):
-                        continue
-                    span = _claim_line_range(source, claim)
-                    if span is None:
-                        warnings.append(f"uncited_conflict:{path}")
-                        continue
-                    _add_item(items, citations, source, span[0], span[1], kind="conflict", effective_at=str(claim.get("valid_from", "")))
-        if items:
-            conflict_groups.append({
-                "subject": str(conflict.get("subject", "")),
-                "relation": str(conflict.get("relation", "")),
-                "scope": str(conflict.get("scope", "")),
-                "items": [entry[2] for entry in sorted(items, key=lambda entry: (entry[0], entry[1]))],
-            })
 
     review_blocks = _review_blocks(review_sources)
     reviews_in_scope = 0
@@ -268,6 +227,7 @@ def build_project_briefing(
     from .briefing_overview import build_evidence_overview
     overview = build_evidence_overview(selected_documents, selection, as_of=request['as_of'],
                                        limit=limit, citations=citations)
+    overview['source_count'] = coverage.get('documents_in_scope', len(selected_documents))
     returned_items = [
         *ordered_decisions,
         *ordered_changes,

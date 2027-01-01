@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 import json
 from pathlib import PurePosixPath
+import re
 from typing import Any, Callable
+import unicodedata
 
-from .memory_capture import claim_values_conflict, normalize_claim_part
+from .memory_capture import claim_values_conflict
 
 
 TRUSTED_SUPERSESSION_ZONES = {"canonical", "reviewed"}
@@ -359,6 +362,28 @@ def _successor_is_effective(successor: dict[str, Any], instant: datetime) -> boo
     return start is not None and start <= instant
 
 
+def claim_literal(value: str) -> str:
+    """Keep distinct scripts and punctuation when comparing recorded claims."""
+    return " ".join(unicodedata.normalize("NFC", str(value)).casefold().split())
+
+
+def _values_conflict(left: str, right: str) -> bool:
+    # Compare literal counts and measurements only within the same unit.
+    pattern = r"([+-]?[0-9]+(?:\.[0-9]+)?)( [a-z]+|%)?"
+    a, b = re.fullmatch(pattern, left), re.fullmatch(pattern, right)
+    if a and b and a[2] == b[2]:
+        return Decimal(a[1]) != Decimal(b[1])
+    return claim_values_conflict(left, right)
+
+
+def current_claim(claim, instant):
+    if str(claim.get("status", "current")).casefold() not in {"current", "active"}:
+        return False
+    starts = parse_temporal_timestamp(claim.get("valid_from"), field="claim.valid_from")
+    ends = parse_temporal_timestamp(claim.get("valid_until"), field="claim.valid_until")
+    return not (instant and ((starts and instant < starts) or (ends and instant >= ends)))
+
+
 def _explicit_conflicts(
     candidates: list[dict[str, Any]],
     instant: datetime,
@@ -374,21 +399,7 @@ def _explicit_conflicts(
         for claim in candidate.get("claims", []):
             if not isinstance(claim, dict) or not _is_explicit_claim(claim):
                 continue
-            if str(claim.get("status", "current")).casefold() in {
-                "archived", "deleted", "retracted", "withdrawn"
-            }:
-                continue
-            claim_start = parse_temporal_timestamp(
-                claim.get("valid_from"),
-                field="claim.valid_from",
-            )
-            claim_end = parse_temporal_timestamp(
-                claim.get("valid_until"),
-                field="claim.valid_until",
-            )
-            if claim_start is not None and instant < claim_start:
-                continue
-            if claim_end is not None and instant >= claim_end:
+            if not current_claim(claim, instant):
                 continue
             subject = str(claim.get("subject", "")).strip()
             relation = str(claim.get("relation", "")).strip().casefold().replace(" ", "_")
@@ -397,12 +408,12 @@ def _explicit_conflicts(
             if not subject or not relation or not value:
                 continue
             key = (
-                normalize_claim_part(subject),
+                claim_literal(subject),
                 relation,
                 claim_scope,
             )
             subjects.setdefault(key, subject)
-            value_key = normalize_claim_part(value)
+            value_key = claim_literal(value)
             record = grouped[key].setdefault(
                 value_key,
                 {"value": value, "paths": []},
@@ -412,9 +423,9 @@ def _explicit_conflicts(
 
     conflicts = []
     for (subject_key, relation, scope), values_by_key in grouped.items():
-        values = list(values_by_key.values())
+        values = list(values_by_key)
         if len(values) < 2 or not any(
-            claim_values_conflict(left["value"], right["value"])
+            _values_conflict(left, right)
             for index, left in enumerate(values)
             for right in values[index + 1 :]
         ):
@@ -423,7 +434,7 @@ def _explicit_conflicts(
             "subject": subjects[(subject_key, relation, scope)],
             "relation": relation,
             "scope": scope,
-            "values": sorted(values, key=lambda item: item["value"].casefold()),
+            "values": sorted(values_by_key.values(), key=lambda item: item["value"].casefold()),
         })
     return sorted(conflicts, key=lambda item: (item["scope"], item["subject"], item["relation"]))
 

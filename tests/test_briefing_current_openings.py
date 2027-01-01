@@ -74,7 +74,10 @@ class CurrentOpeningTests(unittest.TestCase):
                     'values': [{'value': 'routine cleanup', 'paths': [self.path]}]}
         result = self.assemble([self.claim()], conflicts=[conflict])
         self.assertEqual(result['current_decisions'], [])
-        self.assertTrue(result['conflicts'])
+        # A partial selection still blocks the opening. It cannot substantiate
+        # a conflict by itself.
+        self.assertEqual(result['conflicts'], [])
+        self.assertIn('uncited_conflict', result['warnings'])
 
     def test_undated_page_cannot_gain_an_opening_from_dated_claim(self):
         result = self.assemble([self.claim()], date='')

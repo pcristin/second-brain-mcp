@@ -67,6 +67,27 @@ The JSON block is optional. Conservative sentence and wikilink extraction
 supplements it. Markdown remains canonical; extracted claims and edges can be
 deleted and rebuilt.
 
+### Inspect a disagreement
+
+In `project_briefing`, check `conflicts` before relying on a decision. Each
+group holds statements about the same subject and relation in one exact scope
+at the requested time. Follow each item's `citation_ids` to its file digest
+and original lines. A structured item quotes the complete JSON object, even
+when several objects share one line. The briefing withholds disputed values
+from `current_decisions`. A newer date alone cannot settle a disagreement.
+
+For example, two active decision pages in the same scope might say
+“Garden gate is enabled.” and “Garden gate is disabled.” A limit of one
+still returns both sides of that group. If the second decision explicitly
+replaces the first effective June 1, the first applies through May 31.
+
+Use structured claims for multilingual or detailed evidence. For prose,
+the extra check recognizes a small set of direct English opposites in
+standalone declarations. It skips qualified paragraphs, code examples and
+lists of tools a project uses. An empty list does not establish agreement.
+If a cited file changes during the read, refresh the briefing. Inspecting
+a disagreement never edits either page.
+
 ## Conventions
 
 - Use `[[wikilinks]]` for wiki graph links. Prefer links back to `[[Wiki Index]]` and the relevant folder index.
