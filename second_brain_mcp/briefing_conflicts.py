@@ -18,6 +18,12 @@ _STATES = {state for pair in _PAIRS for state in pair}
 _QUALIFIED = re.compile(
     r'\b(?:if|unless|when|while|before|after|assuming|only|hypothetical|example|'
     r'draft|simulation|proposed|it|this|that|otherwise|perhaps|maybe)\b', re.I)
+# For excluding repeats only. Match the start inside a quote, Markdown list
+# or blockquote. Closing marks can sit just before or after the final period.
+_START = re.compile(
+    r"""(?:^|[.!?;:] |(?<!\w)(?=["'“‘«`]))(?:[-+] |\d+[.)] |[>"'“‘«`*_]+ *)*""")
+_CLOSING = re.compile(
+    r"""(?<=\.)["'”’»`*_]+(?= |$)|(?<!["'”’»`*_])["'”’»`*_]+(?=\.(?: |$))""")
 
 
 def _standalone(source, claim):
@@ -60,8 +66,8 @@ def undisputed_decisions(decisions, sources, disputed):
         if scope not in by_scope:
             return False
         for line in row[2]['text'].splitlines():
-            text = claim_literal(line) + ' '
-            for start in re.finditer(r'(?:^|[.!?] )(?:[-*+] |\d+\. )?', text):
+            text = _CLOSING.sub('', claim_literal(line)) + ' '
+            for start in _START.finditer(text):
                 if text.startswith(by_scope[scope], start.end()):
                     return True
         return False

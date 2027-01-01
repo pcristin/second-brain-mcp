@@ -302,6 +302,27 @@ class BriefingConflictTests(unittest.TestCase):
         self.assertEqual(citation['excerpt'], prose + '\n')
         self.assertEqual(citation['line_start'], len(path.read_text().splitlines()))
 
+    def test_quoted_or_blockquoted_disputes_stay_out_of_decision_text(self):
+        for subject in ('Garden gate', 'A.B.'):
+            self.page('a', structured(claim('enabled', subject=subject)))
+            self.page('b', structured(claim('disabled', subject=subject)))
+            text = f'{subject} is enabled.'
+            for quoted in (f'> {text}', f'>> “{text}”', f'“{text}”', f'"{text}"', f"'{text}'",
+                           f'«{text}»', f'“{text[:-1]}”.', f'**{text}**', f'- > {text}'):
+                for line in (f'{quoted} Lamp is red.', f'Lamp is red. {quoted}'):
+                    with self.subTest(line=line):
+                        self.page('quote', line, extra='valid_from: 2026-06-01')
+                        result = self.read(verify=True)
+                        self.assertEqual(len(self.sides(result)), 2)
+                        self.assertEqual(result['current_decisions'], [])
+                        self.assertFalse(self.client.calls)
+
+    def test_quotation_alone_is_not_a_new_disagreement(self):
+        self.page('a', 'Garden gate is disabled.')
+        for quoted in ('> Garden gate is enabled.', '“Garden gate is enabled.”', '"Garden gate is enabled."'):
+            self.page('quote', quoted)
+            self.assertEqual(self.read()['conflicts'], [])
+
     def test_protected_goal_offers_checkboxes_without_promoting_claims_or_restricted_tasks(self):
         self.page('gate', structured(claim('enabled')))
         self.page('goal', '- [ ] Check the hinge.\n\n' + structured(claim('disabled')), page_type='goal')
