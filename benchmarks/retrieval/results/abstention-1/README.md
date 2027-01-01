@@ -41,10 +41,10 @@ The inputs, page and quote exceptions, and reading budget are unchanged.
 
 | Input | Median ms before → after | p95 ms before → after |
 | --- | ---: | ---: |
-| v1 smoke | 23.0 → 22.8 | 27.8 → 28.2 |
-| v2 development | 48.0 → 47.6 | 61.5 → 58.8 |
-| v2 full questions | 49.2 → 48.7 | 61.1 → 61.5 |
-| v2 keywords | 36.1 → 36.3 | 45.4 → 46.3 |
+| v1 smoke | 23.0 → 22.8 | 27.8 → 25.8 |
+| v2 development | 48.0 → 47.9 | 61.5 → 57.9 |
+| v2 full questions | 49.2 → 49.0 | 61.1 → 59.0 |
+| v2 keywords | 36.1 → 35.8 | 45.4 → 45.4 |
 
 All five passes agreed on paths and quote positions within each build.
 The v2 comparison paired 6,600 attempts, including 3,000 keyword
@@ -62,18 +62,24 @@ It covers a limited set of direct English questions. These results say
 little about other languages, other vaults or semantic search.
 
 The [first revision](https://github.com/pcristin/second-brain-mcp/commit/cbf260c160bc151bb967e3697663597d2a569198)
-withheld four development results and two full results. We revised
-the handling of counts, dates, payments and product models using
-development questions and invented examples. Each revision was fixed
-before its comparison. This is a known synthetic regression set. The
-small smoke and development gains overstate what we saw on the larger
-set.
+withheld four development results and two full results. We [revised
+the handling of counts, dates, payments and product models](https://github.com/pcristin/second-brain-mcp/commit/797b029fcfe6780b43216d9e8e19c94071c9565b)
+using development questions and invented examples. That raised the
+counts to five and three. Review then found that an unrelated number
+could stand in for a phone number and that another restaurant's lunch
+price could look relevant. We tightened the rules and protected linked
+revisions that use a new name. The same five and three questions still
+gained an abstention.
+
+Each revision was fixed before its comparison. This is a known synthetic
+regression set. The smoke and development gains overstate what we saw
+on the larger set.
 
 ## Reproduce the comparison
 
 Follow the [runbook](../../runbook.md) in clean checkouts of
 [v0.9.0](https://github.com/pcristin/second-brain-mcp/commit/79aeac340b760164a0c6f624dad992579351eef9)
-and the [revised search](https://github.com/pcristin/second-brain-mcp/commit/797b029fcfe6780b43216d9e8e19c94071c9565b).
+and the [reviewed search](https://github.com/pcristin/second-brain-mcp/commit/3616670aa4919571a4dac942524ca4f63634346f).
 Use the same machine and locked dependencies. Run offline from each
 checkout, with output outside the repository. Second Brain uses fast
 mode without recent pages, semantic search or model calls.
