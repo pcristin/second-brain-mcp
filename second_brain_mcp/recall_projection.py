@@ -56,6 +56,15 @@ def _passage_tokens(text, title):
         start = end
 
 
+# A final "s" alone cannot identify an English plural. Keep this reversible
+# expansion limited to familiar count nouns used in personal records.
+_REGULAR_NOUNS = frozenset(
+    "account agreement appointment archive booking checklist commitment contact deadline "
+    "decision document event file folder invoice license meeting message note payment permit "
+    "plan project receipt record reference reminder renewal reservation task ticket transfer update".split()
+)
+
+
 def _word_forms(terms):
     """Map a surface form to one query word. Never expand numbers or identifiers."""
     long_forms = defaultdict(list)
@@ -63,9 +72,9 @@ def _word_forms(terms):
     for term in sorted(terms, key=lambda t: (-len(t), t)):
         if not term.isalpha():
             continue
-        if len(term) >= 5:
+        if term in _REGULAR_NOUNS:
             plurals[term + "s"] = term
-        if len(term) >= 6 and term.endswith("s") and not term.endswith("ss"):
+        if term.endswith("s") and term[:-1] in _REGULAR_NOUNS:
             plurals[term[:-1]] = term
         if len(term) > 6:
             long_forms[term[:6]].append((_unaccented(term), term))
@@ -76,6 +85,9 @@ def _word_forms(terms):
         if token[:6] in long_forms and token.isalpha():
             word = _unaccented(token)
             for other, term in long_forms[token[:6]]:
+                # Do not reintroduce a rejected plural through prefix matching.
+                if word == other + "s" or other == word + "s":
+                    continue
                 if word.startswith(other) or other.startswith(word):
                     return term
         return None
@@ -110,7 +122,7 @@ def _matching_span(text, terms, title, shared):
     text, end = _scoring_range(text, title, details)
     active = deque()
     exact, forms, heading = Counter(), Counter(), Counter()
-    best = (0, 0, 0, 0, 0)
+    best = (0, 0, 0, 0, 0, 0)
     first = last = 0
     for match in _passage_tokens(text, title):
         if match[1] is None:
@@ -141,9 +153,9 @@ def _matching_span(text, terms, title, shared):
         related = len(forms.keys() - exact.keys())
         specific = len(exact.keys() - shared) if details else 0
         topical = 0 if specific or related else len(heading)
-        # Page vocabulary can break a tie between shared-name matches,
-        # but never overrule a distinctive query detail.
-        score = (distinct, related, specific, topical, len(exact))
+        # A lone heading word can break a tie. Moving past a literal
+        # shared clue requires two different words from the heading.
+        score = (distinct, related, specific, topical >= 2, len(exact), topical)
         if score > best:
             best = score
             first, last = active[0][0], match.end()

@@ -21,10 +21,12 @@ fits in the first 400 characters a short reader might use. It favors
 distinct query words close together in one sentence. Exact details
 outweigh words shared by most results or repeated in the title. With
 another exact clue, a related word form such as “tickets” for “ticket”
-can break a tie. Equal scores favor the earlier passage.
+can break a tie. Only a small set of common count nouns matches by adding
+or removing a final “s”. Equal scores favor the earlier passage.
 
 If a shared name in the question matches the heading, a distinctive
-heading word can help locate the passage. For example, a question in
+heading word can break a tie. It takes two such words together to outweigh
+a shared query word by itself. For example, a question in
 Spanish about Moss Inlet can bring the English rule about tickets into
 view on a page titled “Ferry tickets at Moss Inlet”. A closing reference
 to the title or a shared name alone is weak evidence. A lookup for the

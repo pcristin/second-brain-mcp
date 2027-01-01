@@ -163,3 +163,27 @@ class QuoteFocusTests(unittest.TestCase):
             self.assertEqual(hit["snippet"], raw[hit["snippet_start"]:])
             self.assertIn(rule, hit["snippet"][:400])
             self.assertIn(rule, ticket_hit(compact_recall(result)["recommended_context"])["snippet"][:400])
+
+    def test_an_anchor_does_not_turn_any_final_s_into_a_plural(self):
+        rule = "The reference is on the first shelf."
+        for plural, other in (("politics", "politic"), ("series", "serie"),
+                              ("species", "specie"), ("glasses", "glasse"),
+                              ("analysis", "analysi"), ("business", "busines")):
+            for question, mention in ((plural, other), (other, plural)):
+                with self.subTest(question=question, mention=mention):
+                    hit = self.check_preview("Library " + question, "Library",
+                                             rule + " " + GAP + "See " + mention + ".", rule)
+                    self.assertEqual(hit["snippet_start"], 0)
+
+    def test_known_count_noun_can_still_match_in_either_direction(self):
+        for question, mention in (("invoices", "invoice"), ("invoice", "invoices")):
+            with self.subTest(question=question):
+                rule = "Retain the " + mention + " for seven years."
+                self.check_preview("Archive " + question, "Archive", GAP + rule, rule)
+
+    def test_one_unasked_title_word_cannot_displace_a_literal_clue(self):
+        rule = "Take shelter when the weather changes."
+        hit = self.check_preview("What weather precautions apply at Moss Inlet?",
+                                 "Moss Inlet crossing", rule + " " + GAP + "Use the west crossing today.",
+                                 rule, neighbors=["Moss Inlet weather", "Moss Inlet weather log"])
+        self.assertEqual(hit["snippet_start"], 0)
