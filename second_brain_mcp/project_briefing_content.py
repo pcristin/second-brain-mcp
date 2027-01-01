@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any
 
-from .temporal_selection import parse_temporal_timestamp
+from .claim_extraction import STRUCTURED_CLAIMS_RE
+from .temporal_selection import claim_literal, current_claim, parse_temporal_timestamp
 
 _CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[\s\]\s+\S")
 _ANY_CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\]")
+_LINK = r"\[\[[^\[\]]+\]\]"
+_NAVIGATION = re.compile(
+    rf"(?:Related:\s*)?{_LINK}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*){_LINK})*\.?", re.I,
+)
 _OPEN_STATUS = {"open", "pending", "unresolved", "in_progress", "active", "blocked"}
 _CLOSED_STATUS = {"cancelled", "canceled", "completed", "complete", "done", "closed", "resolved", "retracted", "withdrawn", "archived", "deleted", "superseded"}
 
@@ -73,7 +79,14 @@ def evidence_item(
 
 
 def _claim_line_range(source: dict[str, Any], claim: dict[str, Any]) -> tuple[int, int] | None:
-    lines, body_offset = _frontmatter_lines(str(source["text"]))
+    if claim.get("extraction_activity") == "deterministic:structured_block":
+        span = claim.get("source_span")
+        return span[:2] if span else None
+    # Prose extraction omits structured blocks. Ignore the same regions while
+    # locating its citation, preserving line numbers for the original bytes.
+    prose = STRUCTURED_CLAIMS_RE.sub(
+        lambda match: "\n" * (len(match[0].splitlines()) - 1), source["text"])
+    lines, body_offset = _frontmatter_lines(prose)
     subject = _normal_text(str(claim.get("subject", "")))
     value = _normal_text(str(claim.get("value", "")))
     body_lines = lines[body_offset:]
@@ -95,10 +108,10 @@ def _claim_line_range(source: dict[str, Any], claim: dict[str, Any]) -> tuple[in
 
 def _claim_key(claim: dict[str, Any]) -> tuple[str, str, str, str]:
     return (
-        _normal_text(str(claim.get("scope", ""))),
-        _normal_text(str(claim.get("subject", ""))),
-        _normal_text(str(claim.get("relation", "")).replace(" ", "_")),
-        _normal_text(str(claim.get("value", ""))),
+        str(claim.get("scope", "")),
+        claim_literal(claim.get("subject", "")),
+        claim_literal(str(claim.get("relation", "")).replace(" ", "_")),
+        claim_literal(claim.get("value", "")),
     )
 
 
@@ -141,6 +154,34 @@ def _candidate_claims(candidate: dict[str, Any]) -> list[dict[str, Any]]:
     return [claim for claim in candidate.get("claims", []) if isinstance(claim, dict)]
 
 
+def _intact_array_line(source, admitted):
+    """One slot for a shared line only if every object on it was admitted."""
+    objects = [c for c, _ in admitted if c.get("source_span")]
+    if len(objects) < 2 or len({c.get("valid_from") for c in objects}) != 1:
+        return None
+    spans = [c["source_span"] for c in objects]
+    line = spans[0][0]
+    if any(start != line or end != line for start, end, _ in spans):
+        return None
+    try:
+        entries = json.loads(source["text"].splitlines()[line - 1])
+    except json.JSONDecodeError:
+        return None
+    return line if isinstance(entries, list) and len(entries) == len(spans) else None
+
+
+def _eligible_spans(claims, source, instant, conflicted, warnings):
+    """Check every claim before grouping shared lines or admitting a page opening."""
+    for claim in claims:
+        if not current_claim(claim, instant) or _claim_key(claim) in conflicted:
+            continue
+        span = _claim_line_range(source, claim)
+        if span is None:
+            warnings.append(f"uncited_claim:{source['path']}")
+            continue
+        yield claim, span
+
+
 def _decision_claims(
     candidates: list[dict[str, Any]],
     sources: dict[str, dict[str, Any]],
@@ -157,19 +198,14 @@ def _decision_claims(
         source = sources.get(path)
         if source is None or str(source.get("metadata", {}).get("type", "")).casefold() not in {"decision", "project"}:
             continue
-        for claim in _candidate_claims(candidate):
-            if str(claim.get("status", "current")).casefold() in _CLOSED_STATUS:
-                continue
-            starts = parse_temporal_timestamp(claim.get("valid_from"), field="claim.valid_from")
-            ends = parse_temporal_timestamp(claim.get("valid_until"), field="claim.valid_until")
-            if instant and ((starts and instant < starts) or (ends and instant >= ends)):
-                continue
-            if _claim_key(claim) in conflicted:
-                continue
-            span = _claim_line_range(source, claim)
-            if span is None:
-                warnings.append(f"uncited_claim:{path}")
-                continue
+        admitted = list(_eligible_spans(_candidate_claims(candidate), source, instant, conflicted, warnings))
+        intact = _intact_array_line(source, admitted)
+        shared_emitted = False
+        for claim, span in admitted:
+            if claim.get("source_span") and intact == span[0]:
+                if shared_emitted:
+                    continue
+                shared_emitted = True
             _add_item(
                 result,
                 citations,
@@ -177,6 +213,7 @@ def _decision_claims(
                 span[0],
                 span[1],
                 kind="decision",
+                text=claim["source_span"][2] if claim.get("source_span") and span[0] != intact else None,
                 effective_at=str(claim.get("valid_from", "")),
             )
     return result
@@ -218,6 +255,7 @@ def _claim_changes(
                     span[0],
                     span[1],
                     kind=kind,
+                    text=claim["source_span"][2] if claim.get("source_span") else None,
                     effective_at=change_at,
                 )
     return result

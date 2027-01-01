@@ -8,7 +8,8 @@ from typing import Any, Callable
 
 from .verification_context import VerificationContext
 
-from .claim_extraction import extract_page_intelligence
+from .briefing_overview import allows_context
+from .claim_extraction import extract_page_claims
 from .frontmatter import parse_frontmatter
 from .project_briefing import (
     briefing_document_paths,
@@ -18,7 +19,9 @@ from .project_briefing import (
     resolve_project,
 )
 from .project_briefing_reviews import build_project_briefing
-from .temporal_selection import select_current
+from .temporal_selection import (
+    TRUSTED_SUPERSESSION_ZONES, frontmatter_path_list, normalize_path_list, select_current,
+)
 from .trust_policy import can_influence_default_recall, trust_zone_for_path
 
 
@@ -94,9 +97,28 @@ class BriefingService:
         return generation, sources, len(scanned_paths), truncated, warnings
 
     @staticmethod
-    def candidate(source: dict[str, Any]) -> dict[str, Any]:
-        intelligence = extract_page_intelligence(str(source["path"]), str(source["text"]))
+    def candidate(source: dict[str, Any], *, include_claims=True) -> dict[str, Any]:
         metadata = source["metadata"]
+        text = source["text"].replace("\r\n", "\n")
+
+        def links(field):
+            raw = metadata.get(field)
+            return normalize_path_list(raw) if raw else frontmatter_path_list(text, field)
+
+        successors = links("superseded_by")
+        structured = {}
+        claims = extract_page_claims(source["path"], source["text"], metadata=metadata,
+                                     structured_records=structured) if include_claims else ()
+        records = [asdict(claim) for claim in claims]
+        status = "retracted" if metadata.get("retracted_at") else metadata.get("status", "active").casefold()
+        eligible = status in {"active", "current", "superseded"}
+        for ordinal, record in enumerate(records):
+            if not eligible:
+                record["status"] = status
+            if ordinal in structured:
+                record["source_span"], claim_status = structured[ordinal]
+                if claim_status not in {"current", "active"}:
+                    record["record_status"] = claim_status
         return {
             "path": str(source["path"]),
             "scope": str(source.get("scope", "")),
@@ -104,12 +126,13 @@ class BriefingService:
             "title": str(source["title"]),
             "valid_from": str(metadata.get("valid_from", "")),
             "valid_until": str(metadata.get("valid_until", "")),
-            "supersedes": metadata.get("supersedes", ""),
-            "superseded_by": metadata.get("superseded_by", ""),
-            "status": str(metadata.get("status", "active")),
+            "supersedes": links("supersedes"),
+            "superseded_by": successors,
+            "status": status,
+            "can_supersede": eligible and metadata.get("review_required", "false").casefold() == "false",
             "trust_zone": str(source["trust_zone"]),
             "confidence": str(metadata.get("confidence", "medium")),
-            "claims": [asdict(claim) for claim in intelligence.claims],
+            "claims": records,
         }
 
     def review_pages(self, expected_generation: int) -> dict[str, Any]:
@@ -232,8 +255,23 @@ class BriefingService:
                 coverage["truncated"] = True
                 warnings.append("project_document_scan_truncated")
             coverage["documents_in_scope"] = len(selected_documents)
-            candidates = [self.candidate(item) for item in selected_documents]
+            # Keep temporal edges and complete verification coverage even when
+            # a page cannot safely supply display text or conflict warnings.
+            hidden = {item["path"] for item in selected_documents if not allows_context(item)}
+            if hidden:
+                warnings.append("briefing_evidence_excluded")
+                coverage["truncated"] = True
+            display = [item for item in selected_documents if item["path"] not in hidden]
+            # Protected records can supply tracked actions and verifier context.
+            # They cannot supply project claims or direct conflict citations.
+            hidden.update(item["path"] for item in selected_documents
+                          if item["trust_zone"] not in TRUSTED_SUPERSESSION_ZONES)
+            candidates = [self.candidate(item, include_claims=item["path"] not in hidden)
+                          for item in selected_documents]
             selection = select_current(candidates, as_of=request["as_of"], scope="")
+            if hidden:
+                selection["warnings"] = [w for w in selection["warnings"]
+                                         if hidden.isdisjoint(w.split(":"))]
 
             review_snapshot = (review_snapshot_hook or self.review_pages)(generation)
             if review_snapshot["changed"] and attempt == 0:
@@ -264,7 +302,7 @@ class BriefingService:
             result = build_project_briefing(
                 request,
                 selected=selected,
-                selected_documents=selected_documents,
+                selected_documents=display,
                 selection=selection,
                 review_items=review_snapshot["items"],
                 review_sources=review_snapshot["sources"],
