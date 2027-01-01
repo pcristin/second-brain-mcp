@@ -3,7 +3,7 @@ from collections import defaultdict
 import re
 
 from .project_briefing_content import (
-    _add_item, _candidate_claims, _claim_key, _frontmatter_lines,
+    _NAVIGATION, _add_item, _candidate_claims, _claim_key, _frontmatter_lines,
 )
 from .temporal_selection import (
     TRUSTED_SUPERSESSION_ZONES, claim_literal, current_claim, parse_temporal_timestamp,
@@ -22,14 +22,14 @@ _QUALIFIED = re.compile(
 def _standalone(source, claim):
     """Accept just one complete declaration, optionally under its page title."""
     if (claim.get('extraction_activity') != 'deterministic:sentence'
-            or source['metadata'].get('type') not in {'decision', 'project'}
+            or str(source['metadata'].get('type', '')).casefold() not in {'decision', 'project'}
             or _QUALIFIED.search(claim['subject']) or _QUALIFIED.search(source['title'])):
         return None
     lines, offset = _frontmatter_lines(source['text'])
     body = [(i, line.rstrip()) for i, line in enumerate(lines[offset:], offset + 1) if line.strip()]
     if body and body[0][1] == '# ' + source['title']:
         body.pop(0)
-    if body and re.fullmatch(r'Related:\s*(?:\[\[[^\[\]]+\]\]\s*)+', body[0][1]):
+    if body and body[0][1].casefold().startswith('related:') and _NAVIGATION.fullmatch(body[0][1]):
         body.pop(0)
     if len(body) != 1:
         return None

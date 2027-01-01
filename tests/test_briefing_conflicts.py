@@ -87,6 +87,18 @@ class BriefingConflictTests(unittest.TestCase):
         self.assertEqual(b, 'Garden gate is disabled.')
         self.assertEqual(result['current_decisions'], [])
 
+    def test_type_case_and_navigation_separators_preserve_visible_disagreements(self):
+        write_page(self.root, 'wiki/projects/garden.md', title='Garden', scope='garden',
+                   page_type='PROJECT', body='Garden gate is disabled.')
+        for links in ('[[Garden]], [[Gate]]', '[[Garden]] and [[Gate]].',
+                      '[[One]], [[Two]], and [[Three]].', '[[Garden]] [[Gate]]'):
+            with self.subTest(links=links):
+                self.page('a', 'Related: ' + links + '\n\nGarden gate is enabled.\n', page_type='Decision')
+                result = self.read()
+                self.assertEqual(self.sides(result), ['Garden gate is enabled.', 'Garden gate is disabled.'])
+                self.assertEqual(result['current_decisions'], [])
+                self.assertNotIn('Related:', result['evidence_overview']['items'][0]['text'])
+
     def test_no_inference_from_qualifications_examples_or_additive_statements(self):
         self.page('a', 'Garden gate is enabled.\n')
         for index, body in enumerate([
@@ -94,6 +106,7 @@ class BriefingConflictTests(unittest.TestCase):
             '## Example\nGarden gate is disabled.', '    Garden gate is disabled.',
             '~~~\nGarden gate is disabled.\n~~~', '> Garden gate is disabled.',
             'If necessary, Garden gate is disabled.', 'Garden gate is disabled?',
+            'Related: [[Garden]] only during [[Winter]]\n\nGarden gate is disabled.',
             'Garden gate uses a latch.', 'Garden gate uses a bolt.', 'Garden gate is green.',
             'Garden gate is enabled.', 'Garden gates are disabled.',
         ]):
@@ -185,6 +198,21 @@ class BriefingConflictTests(unittest.TestCase):
         self.assertEqual(len(self.sides(self.read(as_of='2026-05-31'))), 2)
         self.assertEqual(self.read(as_of='2026-06-01')['conflicts'], [])
 
+    def test_draft_or_retracted_replacement_cannot_settle_a_disagreement(self):
+        self.page('earlier', 'Garden gate is enabled.',
+                  extra='valid_from: 2026-05-01\nsuperseded_by:\n  - wiki/decisions/later.md')
+        self.page('other', 'Garden gate is disabled.')
+        for status, extra in [('draft', ''), ('active', 'review_required: true'),
+                              ('active', 'retracted_at: 2026-06-01'),
+                              ('active', 'trust_zone: protected'), ('archived', '')]:
+            with self.subTest(status=status, extra=extra):
+                self.page('later', 'Garden gate is disabled.', status=status,
+                          extra='valid_from: 2026-06-01\nsupersedes: wiki/decisions/earlier.md\n' + extra)
+                for as_of in ('2026-05-31', '2026-06-01'):
+                    result = self.read(as_of=as_of)
+                    self.assertEqual(self.sides(result), ['Garden gate is enabled.', 'Garden gate is disabled.'])
+                    self.assertEqual(result['current_decisions'], [])
+
     def test_explicit_dispute_does_not_include_a_past_or_unrelated_prose_match(self):
         self.page('past', structured(claim('east', valid_until='2026-06-01')))
         self.page('a', structured(claim('east')))
@@ -225,7 +253,9 @@ class BriefingConflictTests(unittest.TestCase):
             result = self.read(verify=True, limit=1)
         self.assertEqual(result['conflicts'], [])
         self.assertIn('conflict_source_changed', result['warnings'])
-        self.assertEqual(result['citations'], [])
+        self.assertNotIn('overview_source_changed', result['warnings'])
+        overview_item, = result['evidence_overview']['items']
+        self.assertEqual([c['id'] for c in result['citations']], overview_item['citation_ids'])
 
     def test_protected_person_remains_context_without_supplying_a_conflict(self):
         self.page('policy', 'Garden gate is enabled.')
@@ -237,3 +267,37 @@ class BriefingConflictTests(unittest.TestCase):
         self.assertTrue(result['verification']['coverage']['complete'])
         self.assertEqual(len(self.client.calls[0][0]['sources']), 3)
         self.assertEqual({c['path'] for c in result['citations']}, {'wiki/decisions/policy.md'})
+
+    def test_change_to_unrelated_overview_preserves_still_cited_conflict(self):
+        page = self.page('a', 'A log entry.\n', page_type='log')
+        self.page('left', 'Garden gate is enabled.\n')
+        self.page('right', 'Garden gate is disabled.\n')
+
+        def edit_log(context, result, *args, **kwargs):
+            page.write_text('Updated log entry.\n')
+            return result
+
+        with patch('second_brain_mcp.read_verification_views.verified_briefing', side_effect=edit_log):
+            result = self.read(verify=True, limit=1)
+        self.assertEqual(len(self.sides(result)), 2)
+        self.assertNotIn('conflict_source_changed', result['warnings'])
+        self.assertEqual(result['evidence_overview']['status'], 'unavailable')
+        self.assertEqual(len(result['citations']), 2)
+
+    def test_disappearing_side_removes_only_its_group_and_warning(self):
+        for subject in ('Gate', 'Lamp'):
+            for value in ('enabled', 'disabled'):
+                self.page(subject + value, structured(claim(value, subject=subject)))
+
+        def remove_source(context, result, *args, **kwargs):
+            (self.root / 'wiki/decisions/Gatedisabled.md').unlink()
+            return result
+
+        with patch('second_brain_mcp.read_verification_views.verified_briefing', side_effect=remove_source):
+            result = self.read(verify=True)
+        self.assertEqual(len(self.sides(result)), 2)
+        self.assertEqual(result['conflicts'][0]['subject'], 'Lamp')
+        self.assertIn('conflict_source_changed', result['warnings'])
+        self.assertIn('explicit_conflict:garden:Lamp:is_a', result['warnings'])
+        self.assertNotIn('explicit_conflict:garden:Gate:is_a', result['warnings'])
+        self.assertEqual(len(result['citations']), 2)

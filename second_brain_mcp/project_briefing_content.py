@@ -10,6 +10,10 @@ from .temporal_selection import claim_literal, current_claim, parse_temporal_tim
 
 _CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[\s\]\s+\S")
 _ANY_CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\]")
+_LINK = r"\[\[[^\[\]]+\]\]"
+_NAVIGATION = re.compile(
+    rf"(?:Related:\s*)?{_LINK}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*){_LINK})*\.?", re.I,
+)
 _OPEN_STATUS = {"open", "pending", "unresolved", "in_progress", "active", "blocked"}
 _CLOSED_STATUS = {"cancelled", "canceled", "completed", "complete", "done", "closed", "resolved", "retracted", "withdrawn", "archived", "deleted", "superseded"}
 

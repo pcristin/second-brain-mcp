@@ -340,6 +340,8 @@ def _supersession_edges(
     for old_path, new_path in edges:
         predecessor = by_path[old_path]
         successor = by_path[new_path]
+        if not successor.get("can_supersede", True):
+            continue
         old_scope = str(predecessor.get("scope", ""))
         new_scope = str(successor.get("scope", ""))
         if old_scope != new_scope:

@@ -114,11 +114,12 @@ class BriefingService:
         # a dated transition at the requested instant, including historical reads.
         transition = metadata.get("valid_until") or any(
             (source["scope"], path) in dated_pages for path in successors)
-        status = metadata.get("status", "active").casefold()
+        status = "retracted" if metadata.get("retracted_at") else metadata.get("status", "active").casefold()
+        eligible = status in {"active", "current", "superseded"}
         for ordinal, record in enumerate(records):
             if record["status"] == "superseded" and transition:
                 record["status"] = "current"
-            if status not in {"current", "active", "superseded"}:
+            if not eligible:
                 record["status"] = status
             if ordinal in structured:
                 record["source_span"], claim_status = structured[ordinal]
@@ -133,7 +134,8 @@ class BriefingService:
             "valid_until": str(metadata.get("valid_until", "")),
             "supersedes": links("supersedes"),
             "superseded_by": successors,
-            "status": str(metadata.get("status", "active")),
+            "status": status,
+            "can_supersede": eligible and metadata.get("review_required", "false").casefold() == "false",
             "trust_zone": str(source["trust_zone"]),
             "confidence": str(metadata.get("confidence", "medium")),
             "claims": records,
@@ -270,7 +272,7 @@ class BriefingService:
             hidden.update(item["path"] for item in selected_documents
                           if item["trust_zone"] not in TRUSTED_SUPERSESSION_ZONES)
             dated = {(item["scope"], item["path"]) for item in selected_documents
-                     if item["path"] not in hidden and item["metadata"].get("valid_from")}
+                     if item["metadata"].get("valid_from")}
             candidates = [self.candidate(item, include_claims=item["path"] not in hidden, dated_pages=dated)
                           for item in selected_documents]
             selection = select_current(candidates, as_of=request["as_of"], scope="")
