@@ -36,6 +36,50 @@ can send selected queries and eligible content to that provider. Review the
 data boundary before enabling semantic retrieval, triage or external evaluation.
 The release checks use fixtures and temporary vaults.
 
+### Project briefing verification
+
+Read verification is off by default. To opt in, set
+`SECOND_BRAIN_TRIAGE_ENABLED=1` and `SECOND_BRAIN_JEV_READ_VERIFICATION=1`
+in both the server and project worker environments. Supply the TypeSafe
+credential privately through `TYPESAFE_API_KEY` or `TYPESAFE_AI_API_KEY`.
+The default preview mode works. Both processes must use the same model
+and verification settings. Requests share the local provider budget.
+
+A briefing can send an eligible note larger than 12,000 bytes to the
+verifier. It checks the complete note, including any correction at the
+end. The ordinary `verify_answer` limit stays at 12,000 bytes per source.
+
+One synchronous check fits up to eight sources and 48,000 bytes of
+canonical JSON, including the questions. If the evidence needs more room,
+the briefing queues work for the project worker. The batched strategy
+repeats the cited evidence in each request and checks all remaining sources
+before accepting a claim. With `SECOND_BRAIN_TRIAGE_MODEL=jev-1.14.0` and
+`SECOND_BRAIN_JEV_PROJECT_FULL_CONTEXT=1`, the worker checks each claim
+against the whole project in one request. That request must fit within
+512 sources and 1,100,000 canonical JSON bytes. Provider limits still apply.
+
+To process one queued request manually, use the synced application
+environment and the service's private settings. This can incur a provider
+charge. If the settings are in a trusted file of `NAME=value` lines, set
+`SECOND_BRAIN_ENV_FILE` to its path and `SECOND_BRAIN_ROOT` to the vault
+directory in your shell. The shell expands the root before the worker loads the
+file. Check for conflicting environment variables, which take precedence.
+
+```sh
+.venv/bin/python scripts/verify_project_state.py --env-file "$SECOND_BRAIN_ENV_FILE" \
+  --root "${SECOND_BRAIN_ROOT:?Set the vault directory in this shell}" --max-batches 1
+```
+
+If you already export all settings, omit `--env-file "$SECOND_BRAIN_ENV_FILE"`.
+The worker only loads a file when the flag is present. A result with
+`"reason": "verification_disabled"` means the worker did no checks.
+
+Check `verification.progress` for pending or blocked work and
+`verification.diagnostics.claims` for the reason. Oversized, excluded or
+changed evidence keeps the claim out of current decisions and next actions.
+After correcting a source, request a fresh briefing. The worker checks
+the source hashes again before dispatch.
+
 ## Read a wiki citation offline
 
 The vault owner can use Python 3.12 on a POSIX system to check a decision

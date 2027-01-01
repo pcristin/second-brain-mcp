@@ -151,20 +151,24 @@ def verified_briefing(vault, result, query, as_of, context_paths=None, expected_
         or warning.startswith('document_unreadable:')
         for warning in result.get('warnings', [])
     )
-    indexed = not scan_incomplete and len(required_paths) > MAX_SOURCES and bool(claims)
+    # Even a few long notes can exceed the synchronous envelope. Only local
+    # size rejections can go to the worker, never a provider's judgment.
+    too_many = len(required_paths) > MAX_SOURCES
+    if scan_incomplete or too_many:
+        verification = empty_response(paths, claims, 'partial', [], model=context.config.model)
+    elif paths:
+        verification = verify(context, query=query, evidence_paths=paths, claims=claims,
+                              as_of=evaluation_as_of or as_of, project_batch=True)
+    else:
+        verification = empty_response([], [], 'unavailable', ['no_verifiable_sources'], model=context.config.model)
+    oversized = verification['warnings'] in (['request_too_large'], ['source_too_large'])
+    indexed = not scan_incomplete and bool(claims) and (too_many or oversized)
     if indexed:
         from .project_state import indexed_verification
         verification = indexed_verification(
             context, query=query, as_of=as_of, claims=claims, paths=required_paths,
             project=result.get('project') or '', limit=request_limit, since=since,
             expected_generation=expected_generation, evaluation_as_of=evaluation_as_of)
-    elif scan_incomplete or len(required_paths) > MAX_SOURCES:
-        # A truncated check cannot establish current truth; avoid paying for it.
-        verification = empty_response(paths, claims, 'partial', [], model=context.config.model)
-    elif paths:
-        verification = verify(context, query=query, evidence_paths=paths, claims=claims, as_of=evaluation_as_of or as_of)
-    else:
-        verification = empty_response([], [], 'unavailable', ['no_verifiable_sources'], model=context.config.model)
     source_hashes = {source['path']: source['content_sha256']
                      for source in verification.get('sources', []) if source.get('content_sha256')}
 

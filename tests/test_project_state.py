@@ -10,7 +10,9 @@ from second_brain_mcp.vault import Vault
 from second_brain_mcp.read_verification_views import verified_briefing
 
 
-class ProjectStateTests(GitVaultTestCase):
+class ProjectVerificationChecks:
+    """Shared fixtures and guarantees for both verification strategies."""
+
     def setUp(self):
         super().setUp()
         env = patch.dict(os.environ, {'SECOND_BRAIN_JEV_READ_VERIFICATION': '1'})
@@ -39,6 +41,93 @@ class ProjectStateTests(GitVaultTestCase):
         from second_brain_mcp.project_state_worker import advance
         return advance(self.vault, max_batches=count)
 
+    def test_one_rejected_claim_does_not_suppress_other_checked_claim(self):
+        data = self.data(['unsupported assertion', 'Atlas was deployed successfully.'])
+        self.view(copy.deepcopy(data)); self.drain()
+        final = self.view(copy.deepcopy(data))
+        self.assertEqual([r['text'] for r in final['current_decisions']],
+                         ['Atlas was deployed successfully.'])
+        self.assertFalse(final['verification']['claims'][0]['usable'])
+        self.assertTrue(final['verification']['claims'][1]['usable'])
+
+    def test_source_edit_and_membership_addition_invalidate_cached_truth(self):
+        self.view(); self.drain()
+        self.assertTrue(self.view()['current_decisions'])
+        self.write(self.paths[-1], 'Atlas has been stopped.')
+        self.assertEqual(self.view()['current_decisions'], [])
+        self.drain()
+        self.paths.append('wiki/late.md'); self.write(self.paths[-1], 'Late correction.')
+        self.assertEqual(self.view()['current_decisions'], [])
+
+    def test_sensitive_counterevidence_blocks_without_sending_it(self):
+        self.write(self.paths[-1], '---\nprivacy: sensitive\n---\nAtlas stopped.')
+        self.view(); self.drain()
+        self.assertEqual(self.view()['current_decisions'], [])
+        self.assertEqual(self.client.calls, [])
+
+    def test_long_citation_and_context_are_hash_bound_through_the_worker(self):
+        self.write(self.paths[0], 'Field notes. ' * 1000 + 'Atlas was deployed successfully.')
+        tail = '観測記録 ' * 1000 + 'Deployment confirmed.'
+        self.write(self.paths[-1], tail)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain()
+        final = self.view()
+        self.assertTrue(final['current_decisions'])
+        self.assertTrue(final['verification']['coverage']['complete'])
+        sent = {d['path']: d for state, _ in self.client.calls for d in state['sources']}
+        self.assertEqual(set(sent), set(self.paths))
+        self.assertEqual(sent[self.paths[-1]]['text'], tail)
+        for path in (self.paths[0], self.paths[-1]):
+            self.assertEqual(sent[path]['sha256'], self.hash(path))
+        self.write(self.paths[-1], tail + ' Correction.')
+        self.assertFalse(self.view()['current_decisions'])
+
+    def test_sensitive_tail_blocks_every_project_batch(self):
+        self.write(self.paths[-1], 'ordinary text ' * 1000 + '\npassword=example123\n')
+        result = self.view()
+        self.drain()
+        self.assertFalse(result['current_decisions'])
+        self.assertIn('project_evidence_unavailable:source_excluded', result['verification']['warnings'])
+        self.assertFalse(self.client.calls)
+
+    def test_change_after_worker_snapshot_prevents_dispatch(self):
+        from second_brain_mcp import project_state_worker as worker
+        self.write(self.paths[0], 'observation ' * 1100)
+        self.view()
+        original = worker.project_snapshot
+
+        def edit_after_read(*args):
+            snapshot = original(*args)
+            self.write(self.paths[0], 'observation ' * 1100 + 'Correction.')
+            return snapshot
+
+        with patch.object(worker, 'project_snapshot', edit_after_read):
+            self.drain(1)
+        self.assertFalse(self.client.calls)
+        self.assertFalse(self.view()['current_decisions'])
+
+    def test_changed_citation_hash_is_never_exposed_as_verified(self):
+        data = self.data(); data['citations'][0]['content_sha256'] = '0' * 64
+        self.view(copy.deepcopy(data)); self.drain()
+        self.assertEqual(self.view(copy.deepcopy(data))['current_decisions'], [])
+
+    def test_late_counterevidence_rejects_claim_after_earlier_support(self):
+        self.write(self.paths[-1], 'History. ' * 1500 + 'Atlas has stopped; this contradicts deployment.')
+        original = self.client.evaluate
+        def evaluate(state, questions):
+            result = original(state, questions)
+            if any('has stopped' in d['text'] for d in state['sources']):
+                result['answers']['claim_0'].update(choice='contradicted',
+                    probabilities={'supported': 0, 'contradicted': 1, 'insufficient': 0})
+            return result
+        self.client.evaluate = evaluate
+        self.view(); self.drain()
+        final = self.view()
+        self.assertFalse(final['current_decisions'])
+        self.assertEqual(final['verification']['claims'][0]['judgment'], 'contradicted')
+
+
+class ProjectStateTests(ProjectVerificationChecks, GitVaultTestCase):
     def test_large_project_remains_unchecked_until_all_batches_complete(self):
         first = self.view()
         self.assertEqual(first['current_decisions'], [])
@@ -52,15 +141,6 @@ class ProjectStateTests(GitVaultTestCase):
         self.assertEqual(final['verification']['coverage']['examined_sources'], 20)
         sent = {d['path'] for state, _ in self.client.calls for d in state['sources']}
         self.assertEqual(sent, set(self.paths))
-
-    def test_one_rejected_claim_does_not_suppress_other_checked_claim(self):
-        data = self.data(['unsupported assertion', 'Atlas was deployed successfully.'])
-        self.view(copy.deepcopy(data)); self.drain()
-        final = self.view(copy.deepcopy(data))
-        self.assertEqual([r['text'] for r in final['current_decisions']],
-                         ['Atlas was deployed successfully.'])
-        self.assertFalse(final['verification']['claims'][0]['usable'])
-        self.assertTrue(final['verification']['claims'][1]['usable'])
 
     def test_uncertain_source_stops_only_its_claim_without_claiming_full_coverage(self):
         uncertain = 'Atlas was deployed successfully.'
@@ -97,46 +177,43 @@ class ProjectStateTests(GitVaultTestCase):
         self.assertEqual(verification['progress']['completed_batches'], 4)
         self.assertEqual(verification['progress']['total_batches'], 6)
 
-    def test_source_edit_and_membership_addition_invalidate_cached_truth(self):
-        self.view(); self.drain()
-        self.assertTrue(self.view()['current_decisions'])
-        self.write(self.paths[-1], 'Atlas has been stopped.')
-        self.assertEqual(self.view()['current_decisions'], [])
-        self.drain()
-        self.paths.append('wiki/late.md'); self.write(self.paths[-1], 'Late correction.')
-        self.assertEqual(self.view()['current_decisions'], [])
-
     def test_restart_resumes_completed_batches_without_repeating_provider_calls(self):
         self.view(); self.drain(1); count = len(self.client.calls)
         self.vault = Vault(self.root, typesafe_client=self.client, triage_config=self.vault.triage_config)
         self.view(); self.drain(1)
         self.assertEqual(len(self.client.calls), count + 1)
 
-    def test_sensitive_counterevidence_blocks_without_sending_it(self):
-        self.write(self.paths[-1], '---\nprivacy: sensitive\n---\nAtlas stopped.')
-        self.view(); self.drain()
-        self.assertEqual(self.view()['current_decisions'], [])
-        self.assertEqual(self.client.calls, [])
+    def test_long_note_in_small_briefing_does_not_expand_explicit_answer_limit(self):
+        self.paths = self.paths[:2]
+        self.write(self.paths[0], 'x' * 12001)
+        explicit = self.vault.verify_answer(query='State of Atlas', evidence_paths=self.paths[:1])
+        self.assertIn('source_too_large', explicit['warnings'])
+        self.assertFalse(self.client.calls)
+        self.assertTrue(self.view()['current_decisions'])
+        self.assertEqual(self.client.calls[0][0]['sources'][0]['text'], 'x' * 12001)
 
-    def test_changed_citation_hash_is_never_exposed_as_verified(self):
-        data = self.data(); data['citations'][0]['content_sha256'] = '0' * 64
-        self.view(copy.deepcopy(data)); self.drain()
-        self.assertEqual(self.view(copy.deepcopy(data))['current_decisions'], [])
+    def test_long_context_must_fit_alongside_citation_and_questions(self):
+        self.write(self.paths[-1], 'x' * 47000)
+        result = self.view()
+        self.drain()
+        self.assertFalse(result['current_decisions'])
+        progress = result['verification']['progress']
+        self.assertEqual(progress['state'], 'blocked')
+        self.assertEqual(progress['claims'][0]['reason'], 'counterevidence_request_too_large')
+        self.assertFalse(self.client.calls)
 
-    def test_late_counterevidence_rejects_claim_after_earlier_support(self):
-        self.write(self.paths[-1], 'Atlas has stopped; this contradicts deployment.')
-        original = self.client.evaluate
-        def evaluate(state, questions):
-            result = original(state, questions)
-            if any('has stopped' in d['text'] for d in state['sources']):
-                result['answers']['claim_0'].update(choice='contradicted',
-                    probabilities={'supported': 0, 'contradicted': 1, 'insufficient': 0})
-            return result
-        self.client.evaluate = evaluate
-        self.view(); self.drain()
-        final = self.view()
-        self.assertFalse(final['current_decisions'])
-        self.assertEqual(final['verification']['claims'][0]['judgment'], 'contradicted')
+    def test_short_project_can_require_multiple_complete_batches(self):
+        self.paths = self.paths[:3]
+        for path in self.paths[1:]:
+            self.write(path, 'observation ' * 2000)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain(1)
+        self.assertFalse(self.view()['current_decisions'])
+        self.drain()
+        self.assertTrue(self.view()['current_decisions'])
+        self.assertEqual(len(self.client.calls), 2)
+        for state, _ in self.client.calls:
+            self.assertEqual(state['sources'][0]['path'], self.paths[0])
 
     def test_provider_failure_preserves_progress_and_sets_retry_without_call_storm(self):
         from second_brain_mcp.typesafe_client import TypeSafeError

@@ -51,7 +51,7 @@ def validate_inputs(query, evidence_paths, claims, as_of):
         except ValueError:raise ValueError('invalid_verification_date') from None
 
 
-def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES):
+def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES, encoded_limit=None):
     context = VerificationContext.from_source(vault)
     documents=[];warnings=[]
     with context.read_snapshot() as generation:
@@ -71,6 +71,12 @@ def snapshot(vault, paths, *, document_limit=MAX_DOCUMENT_BYTES):
                 documents.append({'path':path,'sha256':sha256(raw),'metadata':metadata,'text':strip_frontmatter(text)})
                 if len(raw)>MAX_DOCUMENT_BYTES:
                     documents[-1]['long_note']=True
+                if encoded_limit is not None:
+                    # Bound accumulated evidence before building any requests.
+                    # The planner still counts the envelope and all questions.
+                    encoded_limit -= len(canonical_json(documents[-1]).encode())
+                    if encoded_limit < 0:
+                        return generation, [], ['request_too_large']
             except (OSError,ValueError,UnicodeError):warnings.append('source_unavailable')
     return generation,documents,list(dict.fromkeys(warnings))
 
@@ -221,14 +227,17 @@ def _evaluate(vault,store,state,questions,key,allow_provider,*,long_context=Fals
 
 
 def verify(vault,*,query,evidence_paths,claims=None,as_of='',allow_provider=True,expected_evidence=None,selected=None,
-           answer_only=False,complete_answer=False):
+           answer_only=False,complete_answer=False,project_batch=False):
     context = VerificationContext.from_source(vault)
     claims=[] if claims is None else claims
     validate_inputs(query,evidence_paths,claims,as_of)
     if not enabled(context):return empty_response(evidence_paths,claims,'disabled',['verification_disabled'],model=context.config.model)
     if sensitive_text(query) or any(sensitive_text(c['text']) for c in claims):
         return empty_response(evidence_paths,claims,'unavailable',['sensitive_request'],model=context.config.model)
-    generation,documents,warnings=snapshot(context,evidence_paths)
+    generation,documents,warnings=snapshot(context,evidence_paths,
+        document_limit=MAX_REQUEST_BYTES if project_batch else MAX_DOCUMENT_BYTES)
+    if project_batch and warnings:
+        return empty_response(evidence_paths, claims, 'unavailable', warnings, model=context.config.model)
     if expected_evidence is not None:
         expected_generation, expected_hashes = expected_evidence
         if generation != expected_generation or {d['path']:d['sha256'] for d in documents} != expected_hashes:

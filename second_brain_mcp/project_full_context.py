@@ -2,7 +2,7 @@
 import os
 import sqlite3
 from .project_catalog import canonical_json, sha256
-from .read_verification import (POLICY, questions_for, snapshot, unchanged, enabled,
+from .read_verification import (POLICY, MAX_REQUEST_BYTES, questions_for, snapshot, unchanged, enabled,
     empty_response, validate_inputs, _evaluate, _decision, SOURCE_CONFIDENCE_FLOOR,
     SOURCE_PROBABILITY_FLOOR)
 from .triage_store import TriageStore
@@ -18,6 +18,20 @@ STRATEGY = 'full-context-v1'
 def strategy(config):
     return STRATEGY if (config.model == 'jev-1.14.0' and
         os.environ.get('SECOND_BRAIN_JEV_PROJECT_FULL_CONTEXT') == '1') else 'batched'
+
+
+def project_snapshot(context, paths, selected_strategy):
+    """Use the same whole-document bounds for planning, refresh and dispatch."""
+    if selected_strategy != STRATEGY:
+        return snapshot(context, paths, document_limit=MAX_REQUEST_BYTES)
+    if len(paths) > MAX_DOCUMENTS:
+        with context.read_snapshot() as generation:
+            return generation, [], ['full_context_source_limit']
+    generation, documents, warnings = snapshot(
+        context, paths, document_limit=MAX_BYTES, encoded_limit=MAX_BYTES)
+    if warnings == ['request_too_large']:
+        return generation, [], ['full_context_request_too_large']
+    return generation, documents, warnings
 
 
 def request(documents, claim, query, as_of, model):
@@ -54,7 +68,7 @@ def plan(documents, claims, query, as_of, model):
     return tasks, errors
 
 
-def verify(vault, *, query, evidence_paths, claims, as_of):
+def verify(vault, *, query, evidence_paths, claims, as_of, expected_evidence=None):
     context = VerificationContext.from_source(vault)
     def unavailable(reason, status='unavailable'):
         return empty_response(evidence_paths, claims, status, [reason], model=context.config.model)
@@ -62,9 +76,12 @@ def verify(vault, *, query, evidence_paths, claims, as_of):
         return unavailable('verification_disabled', 'disabled')
     if len(claims) != 1 or len(evidence_paths) > MAX_DOCUMENTS:
         return unavailable('full_context_source_limit')
-    generation, documents, warnings = snapshot(context, evidence_paths)
+    generation, documents, warnings = project_snapshot(context, evidence_paths, STRATEGY)
     if warnings or len(documents) != len(evidence_paths):
         return unavailable('project_evidence_unavailable')
+    if expected_evidence is not None and expected_evidence != (
+            generation, {d['path']: d['sha256'] for d in documents}):
+        return unavailable('source_changed')
     from .triage_evidence import sensitive_text
     if sensitive_text(query) or sensitive_text(claims[0]['text']):
         return unavailable('sensitive_request')
